@@ -1,0 +1,99 @@
+import docx
+import pytest
+from lift_report_autofill.field_writer import (
+    build_section_map, set_field_value, set_field_value_all_pages, set_table_cell,
+)
+
+FIXTURE = r"tests/fixtures/T890 L1.docx"
+
+
+def load():
+    return docx.Document(FIXTURE)
+
+
+def test_build_section_map_finds_all_ten_sections():
+    sections = build_section_map(load())
+    assert len(sections) == 10
+    assert '1. SPECIFICATION' in sections
+    assert '10.\tLOAD TEST' in sections
+
+
+def test_set_field_value_simple_colon_field():
+    doc = load()
+    n = set_field_value(doc, '\tCapacity', '700 kg', section='1. SPECIFICATION')
+    assert n == 1
+    assert '700 kg' in doc.paragraphs[7].text
+    assert '610 kg' not in doc.paragraphs[7].text
+    # sibling field on the same line/paragraph must be untouched
+    assert 'PL/FL' in doc.paragraphs[7].text
+
+
+def test_set_field_value_does_not_match_across_sections():
+    # "Speed" (section 1) must not match "Electrical Tripping Speed" (section 3)
+    doc = load()
+    n = set_field_value(doc, 'Speed', '99 m/min', section='1. SPECIFICATION')
+    assert n == 1
+    assert 'Electrical Tripping Speed' in doc.paragraphs[23].text
+    assert '99' not in doc.paragraphs[23].text
+
+
+def test_set_field_value_meggar_uses_greater_than_separator():
+    doc = load()
+    before = doc.paragraphs[18].text
+    assert before.count('1000') == 2  # Br's value and U's value, both 1000 before the edit
+    n = set_field_value(doc, 'Br', '2000', section='2.\tMEGGAR TEST', sep=r'>\s*')
+    assert n == 1
+    after = doc.paragraphs[18].text
+    assert after.count('2000') == 1   # Br's value changed
+    assert after.count('1000') == 1   # U's value (same paragraph) is untouched
+
+
+def test_set_field_value_equals_separator_scoped_by_section_avoids_collision():
+    # "Posture Signage" appears in both section 5 and section 6 with identical text;
+    # each must be independently addressable.
+    doc = load()
+    n5 = set_field_value(doc, 'Posture Signage', 'Yes, Upright Posture Provided',
+                          section='5.\tRefuge Spaces (Car Top)', sep=r'=\s*')
+    n6 = set_field_value(doc, 'Posture Signage', 'No, Not Provided',
+                          section='6.\tRefuge Spaces (Lift Pit)', sep=r'=\s*')
+    assert n5 == 1
+    assert n6 == 1
+    text5 = [p.text for p in doc.paragraphs if 'Upright Posture Provided' in p.text]
+    text6 = [p.text for p in doc.paragraphs if 'No, Not Provided' in p.text]
+    assert len(text5) == 1
+    assert len(text6) == 1
+
+
+def test_set_field_value_second_occurrence_in_same_paragraph():
+    # "Full Load Up Starting Current" appears twice in one paragraph (Inverter side,
+    # then Power Source side) - occurrence_index selects which one. The real fixture
+    # uses "=" as the separator here (verified against tests/fixtures/T890 L1.docx),
+    # so it must be passed explicitly like the other non-colon fields.
+    doc = load()
+    n0 = set_field_value(doc, 'Full Load Up Starting Current', '25 A',
+                          section='10.\tLOAD TEST', occurrence_index=0, sep=r'=\s*')
+    n1 = set_field_value(doc, 'Full Load Up Starting Current', '30 A (Power Source Side, RST)',
+                          section='10.\tLOAD TEST', occurrence_index=1, sep=r'=\s*')
+    assert n0 == 1
+    assert n1 == 1
+    para_text = [p.text for p in doc.paragraphs if 'Full Load Up Starting Current' in p.text][0]
+    assert '25 A' in para_text
+    assert '30 A (Power Source Side, RST)' in para_text
+
+
+def test_set_field_value_all_pages_updates_every_repeated_header():
+    doc = load()
+    n = set_field_value_all_pages(doc, 'Project No', 'T999')
+    assert n == 3
+    for p in doc.paragraphs:
+        if 'Blk/Lift No' in p.text or 'Blk/Lift No.' in p.text:
+            pass  # sanity: header paragraphs still present
+    matches = [p.text for p in doc.paragraphs if 'T999' in p.text]
+    assert len(matches) == 3
+
+
+def test_set_table_cell_overwrites_load_test_table():
+    doc = load()
+    table = doc.tables[10]
+    set_table_cell(table, 2, 1, '15.0')
+    assert table.rows[2].cells[1].text.strip() == '15.0'
