@@ -1,6 +1,6 @@
 import docx
 from lift_report_autofill.field_writer import set_field_value, set_field_value_all_pages
-from lift_report_autofill.field_schema import SECTION_1_SPECIFICATION, HEADER_FIELDS, PREAMBLE_FIELDS
+from lift_report_autofill.field_schema import SECTION_1_SPECIFICATION, HEADER_FIELDS, PREAMBLE_FIELDS, SECTION_2_MEGGAR, SECTION_3_GOVERNOR
 
 FIXTURE = r"tests/fixtures/T890 L1.docx"
 
@@ -63,3 +63,25 @@ def test_machine_type_value_is_not_bold_in_this_sample():
         occurrence_index=field.get('occurrence_index', 0),
     )
     assert n == 0
+
+
+def test_every_section_2_field_locates_at_least_one_occurrence():
+    doc = docx.Document(FIXTURE)
+    for field in SECTION_2_MEGGAR:
+        n = set_field_value(
+            doc, field['anchor'], 'X-TEST-VALUE',
+            section=field['section'], sep=field.get('sep', r'\.?\s*:?\s*'),
+            occurrence_index=field.get('occurrence_index', 0),
+        )
+        assert n == 1, f"{field['key']} (anchor={field['anchor']!r}) matched {n} times, expected 1"
+
+
+def test_every_section_3_field_locates_at_least_one_occurrence():
+    doc = docx.Document(FIXTURE)
+    for field in SECTION_3_GOVERNOR:
+        n = set_field_value(
+            doc, field['anchor'], 'X-TEST-VALUE',
+            section=field['section'], sep=field.get('sep', r'\.?\s*:?\s*'),
+            occurrence_index=field.get('occurrence_index', 0),
+        )
+        assert n == 1, f"{field['key']} (anchor={field['anchor']!r}) matched {n} times, expected 1"

@@ -105,13 +105,53 @@ SECTION_1_SPECIFICATION = [
     {'key': 'installation_serial_no', 'anchor': 'Installation Serial No.', 'section': SEC1, 'type': 'text'},
 ]
 
+SEC2 = '2.\tMEGGAR TEST'
+MEGGAR_SEP = r'>\s*'
+
+SECTION_2_MEGGAR = [
+    {'key': 'meggar_br_e', 'anchor': 'Br', 'section': SEC2, 'sep': MEGGAR_SEP, 'type': 'number', 'unit': 'MΩ'},
+    {'key': 'meggar_u_e', 'anchor': 'U ', 'section': SEC2, 'sep': MEGGAR_SEP, 'type': 'number', 'unit': 'MΩ'},
+    {'key': 'meggar_bk_e', 'anchor': 'Bk', 'section': SEC2, 'sep': MEGGAR_SEP, 'type': 'number', 'unit': 'MΩ'},
+    {'key': 'meggar_v_e', 'anchor': 'V ', 'section': SEC2, 'sep': MEGGAR_SEP, 'type': 'number', 'unit': 'MΩ'},
+    {'key': 'meggar_gy_e', 'anchor': 'Gy', 'section': SEC2, 'sep': MEGGAR_SEP, 'type': 'number', 'unit': 'MΩ'},
+    {'key': 'meggar_w_e', 'anchor': 'W ', 'section': SEC2, 'sep': MEGGAR_SEP, 'type': 'number', 'unit': 'MΩ'},
+    {'key': 'meggar_single_phase_ln', 'anchor': 'Single Phase (L to N)', 'section': SEC2,
+     'sep': MEGGAR_SEP, 'type': 'number', 'unit': 'MΩ'},
+    {'key': 'meggar_single_phase_pit', 'anchor': 'Single Phase (Pit)', 'section': SEC2,
+     'sep': MEGGAR_SEP, 'type': 'number', 'unit': 'MΩ'},
+    {'key': 'meggar_single_phase_car_light_fan', 'anchor': 'Single Phase (Car Light & Fan)', 'section': SEC2,
+     'sep': MEGGAR_SEP, 'type': 'number', 'unit': 'MΩ'},
+    {'key': 'meggar_single_phase_ebops', 'anchor': 'Single Phase (EBOPS)', 'section': SEC2,
+     'sep': MEGGAR_SEP, 'type': 'number', 'unit': 'MΩ'},
+]
+
+SEC3 = '3. GOVERNOR, SAFETY GEAR AND SAFETY FEATURES TEST'
+
+SECTION_3_GOVERNOR = [
+    {'key': 'electrical_tripping_up', 'anchor': 'Electrical Tripping Speed (Up)', 'section': SEC3,
+     'type': 'number', 'unit': 'm/min'},
+    {'key': 'electrical_tripping_dn', 'anchor': 'Electrical Tripping Speed (Dn)', 'section': SEC3,
+     'type': 'number', 'unit': 'm/min'},
+    {'key': 'governor_model', 'anchor': 'Governor Model', 'section': SEC3, 'type': 'text'},
+    {'key': 'mechanical_tripping_speed', 'anchor': 'Mechanical Tripping Speed', 'section': SEC3,
+     'type': 'number', 'unit': 'm/min'},
+    {'key': 'safety_gear_result', 'anchor': 'Distance', 'section': SEC3, 'type': 'text'},
+    {'key': 'governor_rope', 'anchor': 'Governor Rope', 'section': SEC3, 'type': 'number', 'unit': 'Φmm'},
+    {'key': 'governor_tension_pulley', 'anchor': 'Activation of Governor Tension Pulley', 'section': SEC3,
+     'type': 'yesno'},
+    {'key': 'pawl_devices', 'anchor': 'Pawl Devices Operation (Goods Lift)', 'section': SEC3, 'type': 'text'},
+    {'key': 'ucmp_operation', 'anchor': 'Activation of UCMP Operation', 'section': SEC3, 'type': 'yesno'},
+    {'key': 'acop', 'anchor': 'Ascending Car Overspeed Protection', 'section': SEC3, 'type': 'yesno'},
+    {'key': 'door_bypass_device', 'anchor': 'Landing and car door bypass device', 'section': SEC3, 'type': 'yesno'},
+]
+
 # Fill in defaults for keys that most fields don't need to set explicitly, so
 # every field dict in ALL_FIELDS has the full, consistent key set described
 # in the module docstring.
-for _field in HEADER_FIELDS + PREAMBLE_FIELDS + SECTION_1_SPECIFICATION:
+for _field in HEADER_FIELDS + PREAMBLE_FIELDS + SECTION_1_SPECIFICATION + SECTION_2_MEGGAR + SECTION_3_GOVERNOR:
     _field.setdefault('sep', DEFAULT_SEP)
     _field.setdefault('occurrence_index', 0)
     _field.setdefault('choices', None)
     _field.setdefault('unit', None)
 
-ALL_FIELDS = HEADER_FIELDS + PREAMBLE_FIELDS + SECTION_1_SPECIFICATION
+ALL_FIELDS = HEADER_FIELDS + PREAMBLE_FIELDS + SECTION_1_SPECIFICATION + SECTION_2_MEGGAR + SECTION_3_GOVERNOR
