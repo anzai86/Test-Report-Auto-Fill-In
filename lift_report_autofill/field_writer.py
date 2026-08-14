@@ -50,8 +50,22 @@ def build_section_map(document):
 def _find_bold_span(paragraph, anchor, sep, occurrence_index=0):
     """Locate the run indices making up the bold value that follows the
     occurrence_index-th match of `anchor` (separated by `sep`) in
-    `paragraph`. Returns a list of run indices, or None if no such bold span
-    is found.
+    `paragraph`. Returns a `(value_indices, prefix)` tuple, or `(None, '')`
+    if no such bold span is found.
+
+    `prefix` is the substring of the first span run that sits *before*
+    `value_start` (i.e. before the actual value begins) - normally '' when
+    the separator match ends exactly on a run boundary, but non-empty when
+    the separator's tail character(s) happen to share one bold run with the
+    value itself (Word merges adjacent same-formatted text into a single
+    run, and label/separator text is occasionally bold along with the
+    answer it precedes - e.g. one real fixture run's raw text is
+    '\\t: CV612', all bold, so `value_start` lands mid-run on the 'C').
+    Since a run can only be replaced as a whole (there's no way to slice
+    just its tail via python-docx's Run API without splitting the
+    underlying XML element), the caller must re-prepend `prefix` onto the
+    new value before writing it back, or that leading separator/whitespace
+    text is silently lost.
     """
     runs = paragraph.runs
     offsets = []
@@ -63,7 +77,7 @@ def _find_bold_span(paragraph, anchor, sep, occurrence_index=0):
 
     matches = list(re.finditer(re.escape(anchor), full_text))
     if occurrence_index >= len(matches):
-        return None
+        return None, ''
     m = matches[occurrence_index]
 
     # The separator does not always sit immediately against the anchor - e.g.
@@ -72,7 +86,7 @@ def _find_bold_span(paragraph, anchor, sep, occurrence_index=0):
     # requiring an exact match right at the anchor's end.
     sep_m = re.search(sep, full_text[m.end():])
     if sep_m is None:
-        return None
+        return None, ''
     value_start = m.end() + sep_m.end()
 
     def run_at(charpos):
@@ -105,18 +119,40 @@ def _find_bold_span(paragraph, anchor, sep, occurrence_index=0):
             i += 1
             continue
         break
-    return value_indices or None
+    if not value_indices:
+        return None, ''
+    # If value_start fell exactly on the first span run's boundary (the
+    # common case), prefix is ''. If it fell mid-run (see docstring), prefix
+    # is the leading slice of that run's original text that isn't really
+    # part of the value - the caller must not lose it.
+    first_idx = value_indices[0]
+    prefix = full_text[offsets[first_idx]:value_start]
+    return value_indices, prefix
 
 
-def _apply_span(paragraph, span, new_value):
-    """Replace the first run in `span` with `new_value` and clear the rest.
-    A cleared run that was itself pure whitespace is reset to a single space
-    (not emptied) so a following unit suffix doesn't get glued to the value
-    (e.g. "610 kg" clearing to "610kg" instead of leaving "700 kg")."""
+def _apply_span(paragraph, span, new_value, prefix=''):
+    """Replace the first run in `span` with `prefix + new_value` and clear
+    the rest. `prefix` (see `_find_bold_span`) is any leading text that
+    shared a single bold run with the value but isn't actually part of it
+    (typically separator characters like ": " or "\t: ") - it must be
+    re-attached to the front of the first run, or it's lost outright since a
+    run can only be overwritten as a whole, not sliced.
+
+    A run that is itself pure whitespace is left untouched rather than
+    cleared: it never carried any of the old value's actual characters (only
+    a bold run with real content needs clearing), and leaving it alone
+    preserves whatever exact whitespace the template already had there -
+    e.g. the single space before a baked-in unit suffix ("610 kg" ->
+    "700 kg", not "700kg"), or a tab that separates this field from the next
+    one on the same line ("1 Car\tSpeed" must stay tab-separated, not
+    collapse to "1 Car Speed"). Forcing every such run to a single space
+    (an earlier version of this function did that) silently turned original
+    tabs into spaces, which broke byte-for-byte round-tripping."""
     runs = paragraph.runs
-    runs[span[0]].text = new_value
+    runs[span[0]].text = prefix + new_value
     for idx in span[1:]:
-        runs[idx].text = ' ' if runs[idx].text.strip() == '' else ''
+        if runs[idx].text.strip() != '':
+            runs[idx].text = ''
 
 
 def set_field_value(document, anchor, new_value, section, sep=DEFAULT_SEP, occurrence_index=0):
@@ -130,10 +166,10 @@ def set_field_value(document, anchor, new_value, section, sep=DEFAULT_SEP, occur
     for obj in sections[section]:
         if not isinstance(obj, Paragraph):
             continue
-        span = _find_bold_span(obj, anchor, sep, occurrence_index)
+        span, prefix = _find_bold_span(obj, anchor, sep, occurrence_index)
         if span is None:
             continue
-        _apply_span(obj, span, new_value)
+        _apply_span(obj, span, new_value, prefix)
         changed += 1
     return changed
 
@@ -145,10 +181,10 @@ def set_field_value_all_pages(document, anchor, new_value, sep=DEFAULT_SEP):
     single-occurrence preamble fields like test_date."""
     changed = 0
     for p in document.paragraphs:
-        span = _find_bold_span(p, anchor, sep, occurrence_index=0)
+        span, prefix = _find_bold_span(p, anchor, sep, occurrence_index=0)
         if span is None:
             continue
-        _apply_span(p, span, new_value)
+        _apply_span(p, span, new_value, prefix)
         changed += 1
     return changed
 
@@ -172,7 +208,8 @@ def set_counterweight(document, weight1, count1, weight2, count2):
     the following label word ("pcs") is baked into the same bold run as the
     digit, rather than living in a separate (preserved) whitespace run - the
     other four groups' trailing spaces survive automatically because
-    _apply_span resets a whitespace-only *cleared* run to ' ' rather than ''.
+    _apply_span leaves a whitespace-only *cleared* run untouched (its
+    original whitespace, whatever it is, is simply never overwritten).
     Naively overwriting count2's run with just str(count2) would drop that
     space and glue the value to "pcs" (e.g. "2pcs"). To avoid that, a
     single-run group's original trailing whitespace is preserved by

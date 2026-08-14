@@ -46,6 +46,16 @@ PREAMBLE_FIELDS = [
 ]
 
 SECTION_1_SPECIFICATION = [
+    # NOTE (Task 11, verified against tests/fixtures/T890 L1.docx paragraph 7):
+    # this field's bold value in the real fixture is literally "PL/FL" (two
+    # bold runs, "PL/" and "FL", both fully bold, no strike/other formatting
+    # distinguishing which option was actually selected) - not "PL" alone.
+    # Whoever filled in the paper form evidently left both slash-joined
+    # options bold instead of keeping only the applicable one. This is
+    # exactly the class of data-entry inconsistency documented for
+    # machine_type below; test_end_to_end.py's KNOWN_VALUES uses 'PL/FL'
+    # (the actual baked-in text) rather than 'PL' so its round-trip check
+    # reflects what's really in the document.
     {'key': 'type_of_lift', 'anchor': 'Type of Lift', 'section': SEC1, 'type': 'choice',
      'choices': ['PL', 'FL', 'SL', 'GL', 'EL']},
     # Trailing space (not a leading tab) disambiguates this from "Motor
@@ -53,11 +63,13 @@ SECTION_1_SPECIFICATION = [
     # here) never occurs in "Motor Capacity\t...", which has no space before
     # its tab. A leading-tab anchor was tried first but is not safe here:
     # the tab immediately before "Capacity" in the real document is itself
-    # part of the *previous* field's ("Type of Lift") bold value span, and
-    # field_writer._apply_span rewrites a cleared bold whitespace-only run to
-    # a plain space - so after type_of_lift is written first (as happens
-    # when fields are applied in this list's order against one document),
-    # a leading-tab anchor for capacity would stop matching.
+    # part of the *previous* field's ("Type of Lift") bold value span. (An
+    # earlier version of field_writer._apply_span rewrote a cleared bold
+    # whitespace-only run to a plain space, which would have broken a
+    # leading-tab anchor here once type_of_lift was written first - Task 11
+    # fixed that so whitespace-only cleared runs keep their exact original
+    # text - but "Capacity " is still used since it's unambiguous either way
+    # and no longer worth revisiting.)
     {'key': 'capacity', 'anchor': 'Capacity ', 'section': SEC1, 'type': 'number', 'unit': 'kg'},
     # KNOWN LIMITATION (see tests/test_field_schema.py
     # test_machine_type_value_is_not_bold_in_this_sample and task-3-report.md):
