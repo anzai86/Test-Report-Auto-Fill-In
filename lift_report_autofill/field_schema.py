@@ -135,10 +135,25 @@ SECTION_3_GOVERNOR = [
     {'key': 'governor_model', 'anchor': 'Governor Model', 'section': SEC3, 'type': 'text'},
     {'key': 'mechanical_tripping_speed', 'anchor': 'Mechanical Tripping Speed', 'section': SEC3,
      'type': 'number', 'unit': 'm/min'},
-    {'key': 'safety_gear_result', 'anchor': 'Distance', 'section': SEC3, 'type': 'text'},
+    # Anchor must be the compound 'Activation of Safety Gear Result: Distance'
+    # rather than just 'Distance'. In the real fixture (paragraph 25), this field
+    # is structured as: "Activation of Safety Gear Result: Distance: 110 mm".
+    # The label "Activation of Safety Gear Result" is followed by a nested
+    # sub-label "Distance" before reaching the bold value "110". Using a bare
+    # "Activation of Safety Gear Result" anchor with DEFAULT_SEP would match the
+    # colon after it, but then land on the non-bold word "Distance" instead of
+    # the bold "110", causing set_field_value to find no match. The compound
+    # anchor ensures the separator matches the second ": " in the line and lands
+    # correctly on the bold span.
+    {'key': 'safety_gear_result', 'anchor': 'Activation of Safety Gear Result: Distance', 'section': SEC3, 'type': 'text'},
     {'key': 'governor_rope', 'anchor': 'Governor Rope', 'section': SEC3, 'type': 'number', 'unit': 'Φmm'},
     {'key': 'governor_tension_pulley', 'anchor': 'Activation of Governor Tension Pulley', 'section': SEC3,
      'type': 'yesno'},
+    # Anchor is the full label text 'Pawl Devices Operation (Goods Lift)'
+    # (verified against real fixture paragraph 26) rather than just 'Pawl Devices'.
+    # Using the full qualified label ensures uniqueness and semantic clarity,
+    # preventing collisions if the template adds other fields with generic
+    # "Pawl Devices" text elsewhere.
     {'key': 'pawl_devices', 'anchor': 'Pawl Devices Operation (Goods Lift)', 'section': SEC3, 'type': 'text'},
     {'key': 'ucmp_operation', 'anchor': 'Activation of UCMP Operation', 'section': SEC3, 'type': 'yesno'},
     {'key': 'acop', 'anchor': 'Ascending Car Overspeed Protection', 'section': SEC3, 'type': 'yesno'},
