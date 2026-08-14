@@ -1,0 +1,84 @@
+"""Render handwritten test report pages (PDF or photo) to PIL images and
+read field values off them using a local Ollama vision model.
+
+This module is intentionally decoupled from field_schema.py: every function
+takes a plain fields: list[dict] matching that module's field-dict shape
+(each dict has at least 'key', 'anchor', 'type', and optionally 'choices'/
+'unit'), so it works against any subset (SECTION_1_SPECIFICATION,
+PAGE_1_FIELDS, PAGE_2_FIELDS, ...) without importing field_schema directly.
+"""
+import io
+import json
+import fitz
+from PIL import Image
+import ollama
+
+
+def render_pages_to_images(source_path, dpi=200):
+    """Render a PDF's pages, or a single image file, to a list of PIL images.
+
+    .pdf files are rasterized page-by-page via PyMuPDF at the given dpi.
+    Any other extension (.jpg, .png, ...) is opened directly as a single
+    image via Pillow.
+    """
+    if source_path.lower().endswith('.pdf'):
+        doc = fitz.open(source_path)
+        images = []
+        for page in doc:
+            pix = page.get_pixmap(dpi=dpi)
+            images.append(Image.open(io.BytesIO(pix.tobytes('png'))))
+        return images
+    return [Image.open(source_path)]
+
+
+def build_prompt(fields):
+    """Build the natural-language instruction prompt listing every field to
+    read off the page, sent to the vision model alongside the page image.
+    """
+    lines = [
+        "You are reading a handwritten lift testing report page. For each field below, "
+        "read the handwritten value (a written-in number/text, or the option that is circled "
+        "among several printed choices). If a field is blank or illegible, use an empty string. "
+        "Respond with ONLY a JSON object mapping each field's key to its value.",
+        "",
+    ]
+    for field in fields:
+        desc = f"- {field['key']}: label \"{field['anchor']}\""
+        if field['type'] == 'choice':
+            desc += f", one of {field['choices']} (whichever is circled)"
+        elif field['type'] == 'yesno':
+            desc += ", Yes or No (whichever is circled)"
+        if field.get('unit'):
+            desc += f", unit is {field['unit']}, return the number only"
+        lines.append(desc)
+    return "\n".join(lines)
+
+
+def extract_fields(image, fields, model='qwen2.5vl:7b'):
+    """Ask a local Ollama vision model to read the given fields off image.
+
+    Returns a dict[str, str] mapping field key -> read value. Raises
+    RuntimeError with a clear remediation hint if Ollama can't be reached
+    or the model isn't available.
+    """
+    buf = io.BytesIO()
+    image.save(buf, format='PNG')
+    prompt = build_prompt(fields)
+    try:
+        response = ollama.chat(model=model, messages=[
+            {'role': 'user', 'content': prompt, 'images': [buf.getvalue()]}
+        ])
+    except Exception as exc:
+        raise RuntimeError(
+            f"Could not reach Ollama or model {model!r} isn't available. "
+            f"Make sure Ollama is running and you've run `ollama pull {model}`. "
+            f"Original error: {exc}"
+        ) from exc
+    content = response['message']['content']
+    try:
+        return json.loads(content)
+    except json.JSONDecodeError:
+        start, end = content.find('{'), content.rfind('}')
+        if start == -1 or end == -1:
+            return {field['key']: '' for field in fields}
+        return json.loads(content[start:end + 1])
