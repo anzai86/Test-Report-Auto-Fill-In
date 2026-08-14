@@ -1,6 +1,6 @@
 import docx
 from lift_report_autofill.field_writer import set_field_value, set_field_value_all_pages
-from lift_report_autofill.field_schema import SECTION_1_SPECIFICATION, HEADER_FIELDS, PREAMBLE_FIELDS, SECTION_2_MEGGAR, SECTION_3_GOVERNOR, SECTION_4_CLEARANCE
+from lift_report_autofill.field_schema import SECTION_1_SPECIFICATION, HEADER_FIELDS, PREAMBLE_FIELDS, SECTION_2_MEGGAR, SECTION_3_GOVERNOR, SECTION_4_CLEARANCE, SECTION_5_REFUGE_CAR_TOP, SECTION_6_REFUGE_PIT
 
 FIXTURE = r"tests/fixtures/T890 L1.docx"
 
@@ -96,3 +96,36 @@ def test_every_section_4_field_locates_exactly_one_occurrence():
             occurrence_index=field.get('occurrence_index', 0),
         )
         assert n == 1, f"{field['key']} (anchor={field['anchor']!r}) matched {n} times, expected 1"
+
+
+def test_every_section_5_field_locates_exactly_one_occurrence():
+    doc = docx.Document(FIXTURE)
+    for field in SECTION_5_REFUGE_CAR_TOP:
+        n = set_field_value(
+            doc, field['anchor'], 'X-TEST-VALUE',
+            section=field['section'], sep=field.get('sep', r'\.?\s*:?\s*'),
+            occurrence_index=field.get('occurrence_index', 0),
+        )
+        assert n == 1, f"{field['key']} (anchor={field['anchor']!r}) matched {n} times, expected 1"
+
+
+def test_every_section_6_field_locates_exactly_one_occurrence():
+    doc = docx.Document(FIXTURE)
+    for field in SECTION_6_REFUGE_PIT:
+        n = set_field_value(
+            doc, field['anchor'], 'X-TEST-VALUE',
+            section=field['section'], sep=field.get('sep', r'\.?\s*:?\s*'),
+            occurrence_index=field.get('occurrence_index', 0),
+        )
+        assert n == 1, f"{field['key']} (anchor={field['anchor']!r}) matched {n} times, expected 1"
+
+
+def test_posture_signage_is_independently_addressable_per_section():
+    doc = docx.Document(FIXTURE)
+    car_top_field = next(f for f in SECTION_5_REFUGE_CAR_TOP if f['key'] == 'refuge_car_top_signage')
+    pit_field = next(f for f in SECTION_6_REFUGE_PIT if f['key'] == 'refuge_pit_signage')
+    set_field_value(doc, car_top_field['anchor'], 'CAR-TOP-VALUE', section=car_top_field['section'],
+                     sep=car_top_field['sep'])
+    set_field_value(doc, pit_field['anchor'], 'PIT-VALUE', section=pit_field['section'], sep=pit_field['sep'])
+    assert any('CAR-TOP-VALUE' in p.text for p in doc.paragraphs)
+    assert any('PIT-VALUE' in p.text for p in doc.paragraphs)

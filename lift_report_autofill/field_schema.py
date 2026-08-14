@@ -218,10 +218,55 @@ SECTION_4_CLEARANCE = [
 # Fill in defaults for keys that most fields don't need to set explicitly, so
 # every field dict in ALL_FIELDS has the full, consistent key set described
 # in the module docstring.
-for _field in HEADER_FIELDS + PREAMBLE_FIELDS + SECTION_1_SPECIFICATION + SECTION_2_MEGGAR + SECTION_3_GOVERNOR + SECTION_4_CLEARANCE:
+SEC5 = '5.\tRefuge Spaces (Car Top)'
+EQUALS_SEP = r'=\s*'
+
+SECTION_5_REFUGE_CAR_TOP = [
+    {'key': 'refuge_car_top_signage', 'anchor': 'Posture Signage', 'section': SEC5, 'sep': EQUALS_SEP, 'type': 'text'},
+    {'key': 'refuge_car_top_number', 'anchor': 'Number Of Refuge Space', 'section': SEC5, 'sep': EQUALS_SEP,
+     'type': 'text'},
+    # refuge_car_top_area appears 3 times in Section 5 (verified against real fixture):
+    # Paragraphs 0-1 are requirement specification lines ("... (Requirement)") with bold values.
+    # Paragraph 6 is the actual data line without the "(Requirement)" suffix. All 3 occurrences
+    # have bold values following the anchor, contrary to the brief's claim that only the data line
+    # has one. The data line uniquely has two spaces after the colon (": "), while requirement
+    # lines have one space (": "). Using the double-space anchor "Car Top Refuge Space (Area):  "
+    # (with two trailing spaces) uniquely identifies and matches only the data line.
+    {'key': 'refuge_car_top_area', 'anchor': 'Car Top Refuge Space (Area):  ', 'section': SEC5, 'type': 'text'},
+    {'key': 'refuge_car_top_clearance_1m', 'anchor': 'Car Top Clearance With 1m Refuge Space', 'section': SEC5,
+     'type': 'number', 'unit': 'mm'},
+    {'key': 'refuge_car_top_clearance_2m', 'anchor': 'Car Top Clearance With 2m Refuge Space', 'section': SEC5,
+     'type': 'text'},
+]
+
+SEC6 = '6.\tRefuge Spaces (Lift Pit)'
+
+SECTION_6_REFUGE_PIT = [
+    {'key': 'refuge_pit_signage', 'anchor': 'Posture Signage', 'section': SEC6, 'sep': EQUALS_SEP, 'type': 'text'},
+    # refuge_pit_area appears 4 times in Section 6 (verified against real fixture):
+    # Paragraphs 0-2 are requirement specification lines with "Lift Pit Refuge Space (Area):"
+    # (includes "Lift " prefix) and "... (Requirement)" suffix, all with bold values.
+    # Paragraph 4 is the actual data line with just "Pit Refuge Space (Area):" (no "Lift " prefix).
+    # The basic anchor "Pit Refuge Space (Area)" matches all 4 because it's a substring of
+    # "Lift Pit Refuge Space (Area)". The data line uniquely has two spaces after the colon
+    # (":  "), while requirement lines have one space (": "). Using the double-space anchor
+    # "Pit Refuge Space (Area):  " uniquely identifies the data line.
+    {'key': 'refuge_pit_area', 'anchor': 'Pit Refuge Space (Area):  ', 'section': SEC6, 'type': 'text'},
+    {'key': 'refuge_pit_depth_0_5m', 'anchor': 'Pit Depth When Lift Level With 0.5m Refuge Space', 'section': SEC6,
+     'type': 'text'},
+    {'key': 'refuge_pit_depth_1m', 'anchor': 'Pit Depth When Lift Level With 1m Refuge Space', 'section': SEC6,
+     'type': 'number', 'unit': 'mm'},
+    {'key': 'refuge_pit_depth_2m', 'anchor': 'Pit Depth When Lift Level With 2m Refuge Space', 'section': SEC6,
+     'type': 'text'},
+]
+
+# Fill in defaults for keys that most fields don't need to set explicitly, so
+# every field dict in ALL_FIELDS has the full, consistent key set described
+# in the module docstring.
+for _field in HEADER_FIELDS + PREAMBLE_FIELDS + SECTION_1_SPECIFICATION + SECTION_2_MEGGAR + SECTION_3_GOVERNOR + SECTION_4_CLEARANCE + SECTION_5_REFUGE_CAR_TOP + SECTION_6_REFUGE_PIT:
     _field.setdefault('sep', DEFAULT_SEP)
     _field.setdefault('occurrence_index', 0)
     _field.setdefault('choices', None)
     _field.setdefault('unit', None)
 
-ALL_FIELDS = HEADER_FIELDS + PREAMBLE_FIELDS + SECTION_1_SPECIFICATION + SECTION_2_MEGGAR + SECTION_3_GOVERNOR + SECTION_4_CLEARANCE
+ALL_FIELDS = HEADER_FIELDS + PREAMBLE_FIELDS + SECTION_1_SPECIFICATION + SECTION_2_MEGGAR + SECTION_3_GOVERNOR + SECTION_4_CLEARANCE + SECTION_5_REFUGE_CAR_TOP + SECTION_6_REFUGE_PIT
