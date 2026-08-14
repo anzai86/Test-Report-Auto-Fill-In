@@ -14,7 +14,8 @@ Each field dict has keys:
                           to use, when the same anchor text occurs more than
                           once; defaults to 0.
     type                str   - one of 'text' | 'number' | 'choice' | 'yesno'.
-    choices             list[str] - only present when type == 'choice'.
+    choices             list[str] | None - list of valid choices when type == 'choice',
+                          None otherwise; always present in every field dict.
     unit                str | None - informational only (e.g. 'kg', 'm/min');
                           never concatenated into a written value - the
                           template already carries units as fixed

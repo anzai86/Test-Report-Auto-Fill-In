@@ -140,9 +140,9 @@ def set_field_value(document, anchor, new_value, section, sep=DEFAULT_SEP, occur
 
 def set_field_value_all_pages(document, anchor, new_value, sep=DEFAULT_SEP):
     """Like set_field_value but searches the whole document (no section
-    scoping) and updates every matching occurrence. Used only for the
-    header fields that repeat on each page (Project No, Blk/Lift No, Site
-    Name)."""
+    scoping) and updates every matching occurrence. Used for the header fields
+    that repeat on each page (Project No, Blk/Lift No, Site Name) and for
+    single-occurrence preamble fields like test_date."""
     changed = 0
     for p in document.paragraphs:
         span = _find_bold_span(p, anchor, sep, occurrence_index=0)
