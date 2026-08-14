@@ -1,7 +1,7 @@
 import docx
-from lift_report_autofill.field_writer import set_field_value, set_field_value_all_pages
+from lift_report_autofill.field_writer import set_field_value, set_field_value_all_pages, set_table_cell
 from lift_report_autofill.field_schema import SECTION_1_SPECIFICATION, HEADER_FIELDS, PREAMBLE_FIELDS, SECTION_2_MEGGAR, SECTION_3_GOVERNOR, SECTION_4_CLEARANCE, SECTION_5_REFUGE_CAR_TOP, SECTION_6_REFUGE_PIT
-from lift_report_autofill.field_schema import SECTION_7_BRAKE_ROPE_SLIP, SECTION_8_LEVELLING
+from lift_report_autofill.field_schema import SECTION_7_BRAKE_ROPE_SLIP, SECTION_8_LEVELLING, SECTION_10_LOAD_TEST_EXTRA
 
 FIXTURE = r"tests/fixtures/T890 L1.docx"
 
@@ -141,6 +141,50 @@ def test_every_section_8_field_locates_exactly_one_occurrence():
             occurrence_index=field.get('occurrence_index', 0),
         )
         assert n == 1, f"{field['key']} (anchor={field['anchor']!r}) matched {n} times, expected 1"
+
+
+def test_load_test_table_has_expected_shape():
+    doc = docx.Document(FIXTURE)
+    table = doc.tables[10]
+    assert len(table.rows) == 7
+    assert table.rows[2].cells[0].text.strip() == '0%'
+    assert table.rows[6].cells[0].text.strip() == '100%'
+
+
+def test_set_table_cell_on_load_test_table_all_data_cells():
+    doc = docx.Document(FIXTURE)
+    table = doc.tables[10]
+    for row in range(2, 7):
+        for col in range(1, 5):
+            set_table_cell(table, row, col, '1.0')
+            assert table.rows[row].cells[col].text.strip() == '1.0'
+
+
+def test_section_10_extra_fields_with_repeated_label_in_same_paragraph():
+    doc = docx.Document(FIXTURE)
+    for field in SECTION_10_LOAD_TEST_EXTRA:
+        n = set_field_value(
+            doc, field['anchor'], 'X-TEST-VALUE',
+            section=field['section'], sep=field.get('sep', r'\.?\s*:?\s*'),
+            occurrence_index=field.get('occurrence_index', 0),
+        )
+        assert n == 1, f"{field['key']} matched {n} times, expected 1"
+
+
+def test_page_field_groups_partition_all_labeled_fields_without_overlap():
+    from lift_report_autofill.field_schema import PAGE_1_FIELDS, PAGE_2_FIELDS
+    page1_keys = {f['key'] for f in PAGE_1_FIELDS}
+    page2_keys = {f['key'] for f in PAGE_2_FIELDS}
+    assert page1_keys.isdisjoint(page2_keys)
+    assert len(page1_keys) == len(PAGE_1_FIELDS)  # no duplicate keys within page 1
+    assert len(page2_keys) == len(PAGE_2_FIELDS)
+
+
+def test_all_fields_is_exactly_header_plus_page_1_plus_page_2():
+    from lift_report_autofill.field_schema import ALL_FIELDS, HEADER_FIELDS, PAGE_1_FIELDS, PAGE_2_FIELDS
+    expected_keys = {f['key'] for f in HEADER_FIELDS + PAGE_1_FIELDS + PAGE_2_FIELDS}
+    actual_keys = {f['key'] for f in ALL_FIELDS}
+    assert actual_keys == expected_keys
 
 
 def test_posture_signage_is_independently_addressable_per_section():

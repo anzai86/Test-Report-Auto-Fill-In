@@ -325,3 +325,82 @@ for _field in HEADER_FIELDS + PREAMBLE_FIELDS + SECTION_1_SPECIFICATION + SECTIO
     _field.setdefault('unit', None)
 
 ALL_FIELDS = HEADER_FIELDS + PREAMBLE_FIELDS + SECTION_1_SPECIFICATION + SECTION_2_MEGGAR + SECTION_3_GOVERNOR + SECTION_4_CLEARANCE + SECTION_5_REFUGE_CAR_TOP + SECTION_6_REFUGE_PIT + SECTION_7_BRAKE_ROPE_SLIP + SECTION_8_LEVELLING
+
+SEC10 = '10.\tLOAD TEST'
+
+# Section 10's trailing paragraph (verified against the real fixture, section
+# '10.\tLOAD TEST', the paragraph right after the load-test table) reads:
+#   "Full Load Up Starting Current \t= 19.4 A
+#    Full Load Up Starting Current \t= 22 A (Power Source Side, RST)
+#    Full Load Up Constant Current \t= 16 A (Power Source Side, RST)"
+# - three stacked lines joined by embedded newlines within ONE paragraph, the
+# same shape as rope_slip_125/150 in Section 7. The anchor 'Full Load Up
+# Starting Current' occurs twice (occurrence_index 0 = the first/inverter-side
+# reading, 1 = the second/power-source-side reading); 'Full Load Up Constant
+# Current' occurs once. All three anchors were confirmed (via set_field_value)
+# to match exactly once each with EQUALS_SEP, landing on the correct line
+# without bleeding into a neighboring line - _find_bold_span's embedded-newline
+# check (see field_writer.py) stops each span at the '\n' that starts the next
+# line, exactly as it does for Section 7.
+#
+# Unlike every other section in this document, ALL runs in this paragraph -
+# including the label text and tabs, not just the values - carry <w:b/> (bold).
+# That means the bold value span located by _find_bold_span extends past the
+# numeric value into the trailing unit/qualifier text baked into the same run
+# group (e.g. "19.4 A" or "22 A (Power Source Side, RST)"), and set_field_value
+# would clear that trailing text when writing a new value (same class of
+# quirk as machine_type in Section 1, just affecting different fields). This
+# doesn't affect anchor resolution or this task's n==1 contract, so no anchor/
+# sep workaround is needed here, but a future writer for these three fields
+# should account for it (e.g. re-append the unit/qualifier text after writing).
+SECTION_10_LOAD_TEST_EXTRA = [
+    {'key': 'starting_current_inverter', 'anchor': 'Full Load Up Starting Current', 'section': SEC10,
+     'sep': EQUALS_SEP, 'occurrence_index': 0, 'type': 'number', 'unit': 'A'},
+    {'key': 'starting_current_power_source', 'anchor': 'Full Load Up Starting Current', 'section': SEC10,
+     'sep': EQUALS_SEP, 'occurrence_index': 1, 'type': 'text'},
+    {'key': 'constant_current_power_source', 'anchor': 'Full Load Up Constant Current', 'section': SEC10,
+     'sep': EQUALS_SEP, 'type': 'text'},
+]
+for _field in SECTION_10_LOAD_TEST_EXTRA:
+    _field.setdefault('occurrence_index', 0)
+    _field.setdefault('choices', None)
+    _field.setdefault('unit', None)
+
+# The Load Test table (doc.tables[10]) is a real docx table - the only one in
+# this document, everything else is paragraphs styled with tabs - verified
+# directly against the real fixture: 7 rows x 5 cols. Row 0 is the Up/Down
+# header, row 1 is the Current/Voltage sub-header, rows 2-6 are the 5 data
+# rows (0%, 25%, 50%, 75%, 100%), confirmed by reading every cell's text:
+#   row 2: ['0%', '9.2', '155', '11.6', '200']
+#   row 6: ['100%', '11.7', '202', '9.0', '158']
+# Column 0 is the load-% label; columns 1-4 are Up Current, Up Voltage, Down
+# Current, Down Voltage in that order. These 20 numeric cells are addressed
+# directly by (row, col) via field_writer.set_table_cell (Task 2) rather than
+# through the label-anchored SECTION_* field-dict mechanism, since there is no
+# anchor text per cell to search for.
+LOAD_TEST_TABLE_INDEX = 10
+LOAD_TEST_TABLE_ROWS = {0: 2, 25: 3, 50: 4, 75: 5, 100: 6}  # load % -> table row
+LOAD_TEST_TABLE_COLS = {'up_current': 1, 'up_voltage': 2, 'down_current': 3, 'down_voltage': 4}
+
+ALL_FIELDS += SECTION_10_LOAD_TEST_EXTRA
+
+# On the real handwritten source (tests/fixtures/T890 L1.pdf), page 1 holds sections 1-4
+# and page 2 holds sections 5-10 (verified interactively against the actual scan - this
+# is denser than the digital doc's own 3-page layout, which splits differently).
+#
+# PREAMBLE_FIELDS (test_date) is included in PAGE_1_FIELDS, not left out as an
+# afterthought: its own docstring/comment above already establishes it sits in
+# the same page-1 preamble block as HEADER_FIELDS, before the '1. SPECIFICATION'
+# header table. Confirmed by test: test_all_fields_is_exactly_header_plus_page_1_plus_page_2
+# requires {f['key'] for f in HEADER_FIELDS + PAGE_1_FIELDS + PAGE_2_FIELDS} to
+# equal ALL_FIELDS's keys, and ALL_FIELDS includes PREAMBLE_FIELDS - omitting
+# PREAMBLE_FIELDS from PAGE_1_FIELDS here (as a first draft did) makes that
+# test fail with 'test_date' present in ALL_FIELDS but absent from the union.
+PAGE_1_FIELDS = HEADER_FIELDS + PREAMBLE_FIELDS + SECTION_1_SPECIFICATION + SECTION_2_MEGGAR + SECTION_3_GOVERNOR + SECTION_4_CLEARANCE
+PAGE_2_FIELDS = (
+    SECTION_5_REFUGE_CAR_TOP + SECTION_6_REFUGE_PIT + SECTION_7_BRAKE_ROPE_SLIP
+    + SECTION_8_LEVELLING + SECTION_10_LOAD_TEST_EXTRA
+)
+# Section 9 (Counterweight) has no label text to extract against (see Task 7) and the
+# Load Test table's 20 numeric cells (Section 10) aren't single anchor/value fields either -
+# both are handled by dedicated GUI inputs in app.py, not by the generic extraction loop.
