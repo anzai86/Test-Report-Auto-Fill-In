@@ -260,13 +260,68 @@ SECTION_6_REFUGE_PIT = [
      'type': 'text'},
 ]
 
+SEC7 = '7.\tBRAKE SLIP TEST'
+
+SECTION_7_BRAKE_ROPE_SLIP = [
+    # brake_slip_100/125 require a compound anchor including the trailing
+    # "(Full Load Down)" qualifier. In the real fixture (Section 7), these
+    # paragraphs read "Brake Slip At 100% Load (Full Load Down)\t: 490 mm"
+    # and "...125% Load (Full Load Down)\t: 610 mm". Using just "Brake Slip
+    # At 100% Load"/"...125% Load" as anchor fails (0 matches, verified): the
+    # DEFAULT_SEP regex is fully optional (matches an empty string), so
+    # re.search finds its (zero-width-or-longer) match immediately after the
+    # anchor rather than skipping ahead to the real ':' - here that lands
+    # value_start on the non-bold "(Full Load Down)" text, not the bold
+    # value, so no bold span is found. This is the same failure mode as
+    # safety_gear_result/car_buffer_height in Sections 3/4: extending the
+    # anchor to swallow the intervening descriptive text moves value_start
+    # past it, to the real bold value.
+    {'key': 'brake_slip_100', 'anchor': 'Brake Slip At 100% Load (Full Load Down)', 'section': SEC7,
+     'type': 'number', 'unit': 'mm'},
+    {'key': 'brake_slip_125', 'anchor': 'Brake Slip At 125% Load (Full Load Down)', 'section': SEC7,
+     'type': 'number', 'unit': 'mm'},
+    # brake_slip_150's value is not numeric in the real fixture ("NA (Cargo
+    # Lift Only) (Static)"), so type is 'text' rather than 'number'. Its bare
+    # anchor 'Brake Slip At 150% Load' already matches exactly once (verified) -
+    # unlike the two fields above, no compound anchor is needed here because
+    # the separator immediately follows the anchor (only whitespace/tabs
+    # between them, no parenthetical qualifier).
+    {'key': 'brake_slip_150', 'anchor': 'Brake Slip At 150% Load', 'section': SEC7, 'type': 'text'},
+    # rope_slip_125/150 sit together in a single paragraph, joined by an
+    # embedded newline: ' Rope Slip At 125% (Static)\t: No\n Rope Slip At
+    # 150% (Static)\t: NA'. As with brake_slip_100/125 above, the bare
+    # anchors 'Rope Slip At 125%'/'Rope Slip At 150%' fail (0 matches,
+    # verified) because the "(Static)" qualifier sits between the anchor and
+    # the real ':' separator. The compound anchor including "(Static)" fixes
+    # this the same way. Verified both fields are independently addressable
+    # within the shared paragraph without collision (writing one does not
+    # touch the other, and _find_bold_span's embedded-newline check keeps
+    # the second line's value out of the first line's span).
+    {'key': 'rope_slip_125', 'anchor': 'Rope Slip At 125% (Static)', 'section': SEC7, 'type': 'choice',
+     'choices': ['Yes', 'No', 'NA']},
+    {'key': 'rope_slip_150', 'anchor': 'Rope Slip At 150% (Static)', 'section': SEC7, 'type': 'choice',
+     'choices': ['Yes', 'No', 'NA']},
+]
+
+SEC8 = '8.\tLEVELLING TEST'
+
+# All four Section 8 anchors below were verified to match exactly once each
+# against the real fixture with no compound-anchor workaround needed - the
+# separator immediately follows each label (e.g. 'Full Load Up\t:  \xb12\tmm').
+SECTION_8_LEVELLING = [
+    {'key': 'levelling_full_up', 'anchor': 'Full Load Up', 'section': SEC8, 'type': 'text'},
+    {'key': 'levelling_full_down', 'anchor': 'Full Load Down', 'section': SEC8, 'type': 'text'},
+    {'key': 'levelling_no_up', 'anchor': 'No Load Up', 'section': SEC8, 'type': 'text'},
+    {'key': 'levelling_no_down', 'anchor': 'No Load Down', 'section': SEC8, 'type': 'text'},
+]
+
 # Fill in defaults for keys that most fields don't need to set explicitly, so
 # every field dict in ALL_FIELDS has the full, consistent key set described
 # in the module docstring.
-for _field in HEADER_FIELDS + PREAMBLE_FIELDS + SECTION_1_SPECIFICATION + SECTION_2_MEGGAR + SECTION_3_GOVERNOR + SECTION_4_CLEARANCE + SECTION_5_REFUGE_CAR_TOP + SECTION_6_REFUGE_PIT:
+for _field in HEADER_FIELDS + PREAMBLE_FIELDS + SECTION_1_SPECIFICATION + SECTION_2_MEGGAR + SECTION_3_GOVERNOR + SECTION_4_CLEARANCE + SECTION_5_REFUGE_CAR_TOP + SECTION_6_REFUGE_PIT + SECTION_7_BRAKE_ROPE_SLIP + SECTION_8_LEVELLING:
     _field.setdefault('sep', DEFAULT_SEP)
     _field.setdefault('occurrence_index', 0)
     _field.setdefault('choices', None)
     _field.setdefault('unit', None)
 
-ALL_FIELDS = HEADER_FIELDS + PREAMBLE_FIELDS + SECTION_1_SPECIFICATION + SECTION_2_MEGGAR + SECTION_3_GOVERNOR + SECTION_4_CLEARANCE + SECTION_5_REFUGE_CAR_TOP + SECTION_6_REFUGE_PIT
+ALL_FIELDS = HEADER_FIELDS + PREAMBLE_FIELDS + SECTION_1_SPECIFICATION + SECTION_2_MEGGAR + SECTION_3_GOVERNOR + SECTION_4_CLEARANCE + SECTION_5_REFUGE_CAR_TOP + SECTION_6_REFUGE_PIT + SECTION_7_BRAKE_ROPE_SLIP + SECTION_8_LEVELLING

@@ -153,6 +153,65 @@ def set_field_value_all_pages(document, anchor, new_value, sep=DEFAULT_SEP):
     return changed
 
 
+def set_counterweight(document, weight1, count1, weight2, count2):
+    """Fill Section 9's counterweight formula paragraph
+    ('30 kg X 43 pcs + 10 kg X 1 pcs = 1300 kg') and compute its total. This
+    paragraph carries no label text at all - every value is its own bold run
+    (or short run of bold runs) with no preceding anchor word - so the
+    label-anchored set_field_value mechanism cannot address it; this is a
+    dedicated function instead.
+
+    Verified against the real fixture (tests/fixtures/T890 L1.docx, Section
+    9): the paragraph's 17 runs do form exactly 5 contiguous bold run-groups
+    in run order - [30][ ], [43][ ], [10], [1 ], [1][300][ ] - matching the
+    brief's assumed shape (weight1, count1, weight2, count2, total), so the
+    grouping/matching logic below is unchanged from the brief.
+
+    One real deviation from the brief's illustrative code: the count2 value
+    ('1 ') is the ONLY group where the trailing space that separates it from
+    the following label word ("pcs") is baked into the same bold run as the
+    digit, rather than living in a separate (preserved) whitespace run - the
+    other four groups' trailing spaces survive automatically because
+    _apply_span resets a whitespace-only *cleared* run to ' ' rather than ''.
+    Naively overwriting count2's run with just str(count2) would drop that
+    space and glue the value to "pcs" (e.g. "2pcs"). To avoid that, a
+    single-run group's original trailing whitespace is preserved by
+    appending it to the new value before calling _apply_span.
+    """
+    total = weight1 * count1 + weight2 * count2
+    sections = build_section_map(document)
+    target = sections['9.\tCOUNTERWEIGHT']
+    for obj in target:
+        if not isinstance(obj, Paragraph):
+            continue
+        if 'kg X' not in obj.text or '=' not in obj.text:
+            continue
+        bold_run_groups = []
+        current = []
+        for i, r in enumerate(obj.runs):
+            if r.font.bold:
+                current.append(i)
+            elif current:
+                bold_run_groups.append(current)
+                current = []
+        if current:
+            bold_run_groups.append(current)
+        if len(bold_run_groups) != 5:
+            continue
+        values = [str(weight1), str(count1), str(weight2), str(count2), str(total)]
+        for group, value in zip(bold_run_groups, values):
+            if len(group) == 1:
+                # Preserve any trailing whitespace baked into this single
+                # run's original text (see count2 case in the docstring)
+                # rather than letting a bare digit swallow it.
+                orig = obj.runs[group[0]].text
+                trailing_ws = orig[len(orig.rstrip()):]
+                value = value + trailing_ws
+            _apply_span(obj, group, value)
+        return 1
+    return 0
+
+
 def set_table_cell(table, row, col, new_value):
     """Overwrite a table cell's text directly (used for the Load Test
     table)."""

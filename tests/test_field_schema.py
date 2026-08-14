@@ -1,6 +1,7 @@
 import docx
 from lift_report_autofill.field_writer import set_field_value, set_field_value_all_pages
 from lift_report_autofill.field_schema import SECTION_1_SPECIFICATION, HEADER_FIELDS, PREAMBLE_FIELDS, SECTION_2_MEGGAR, SECTION_3_GOVERNOR, SECTION_4_CLEARANCE, SECTION_5_REFUGE_CAR_TOP, SECTION_6_REFUGE_PIT
+from lift_report_autofill.field_schema import SECTION_7_BRAKE_ROPE_SLIP, SECTION_8_LEVELLING
 
 FIXTURE = r"tests/fixtures/T890 L1.docx"
 
@@ -112,6 +113,28 @@ def test_every_section_5_field_locates_exactly_one_occurrence():
 def test_every_section_6_field_locates_exactly_one_occurrence():
     doc = docx.Document(FIXTURE)
     for field in SECTION_6_REFUGE_PIT:
+        n = set_field_value(
+            doc, field['anchor'], 'X-TEST-VALUE',
+            section=field['section'], sep=field.get('sep', r'\.?\s*:?\s*'),
+            occurrence_index=field.get('occurrence_index', 0),
+        )
+        assert n == 1, f"{field['key']} (anchor={field['anchor']!r}) matched {n} times, expected 1"
+
+
+def test_every_section_7_field_locates_exactly_one_occurrence():
+    doc = docx.Document(FIXTURE)
+    for field in SECTION_7_BRAKE_ROPE_SLIP:
+        n = set_field_value(
+            doc, field['anchor'], 'X-TEST-VALUE',
+            section=field['section'], sep=field.get('sep', r'\.?\s*:?\s*'),
+            occurrence_index=field.get('occurrence_index', 0),
+        )
+        assert n == 1, f"{field['key']} (anchor={field['anchor']!r}) matched {n} times, expected 1"
+
+
+def test_every_section_8_field_locates_exactly_one_occurrence():
+    doc = docx.Document(FIXTURE)
+    for field in SECTION_8_LEVELLING:
         n = set_field_value(
             doc, field['anchor'], 'X-TEST-VALUE',
             section=field['section'], sep=field.get('sep', r'\.?\s*:?\s*'),

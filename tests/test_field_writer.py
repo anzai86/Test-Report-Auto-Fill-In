@@ -1,7 +1,7 @@
 import docx
 import pytest
 from lift_report_autofill.field_writer import (
-    build_section_map, set_field_value, set_field_value_all_pages, set_table_cell,
+    build_section_map, set_field_value, set_field_value_all_pages, set_table_cell, set_counterweight,
 )
 
 FIXTURE = r"tests/fixtures/T890 L1.docx"
@@ -97,3 +97,15 @@ def test_set_table_cell_overwrites_load_test_table():
     table = doc.tables[10]
     set_table_cell(table, 2, 1, '15.0')
     assert table.rows[2].cells[1].text.strip() == '15.0'
+
+
+def test_set_counterweight_fills_formula_and_computes_total():
+    doc = load()
+    n = set_counterweight(doc, weight1=25, count1=40, weight2=15, count2=2)
+    assert n == 1
+    para_text = [p.text for p in doc.paragraphs if 'kg X' in p.text and '=' in p.text][0]
+    assert '25' in para_text
+    assert '40' in para_text
+    assert '15' in para_text
+    assert '2' in para_text
+    assert '1030' in para_text  # 25*40 + 15*2 = 1030
