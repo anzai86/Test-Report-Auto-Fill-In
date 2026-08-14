@@ -363,11 +363,22 @@ SEC10 = '10.\tLOAD TEST'
 # would clear that trailing text when writing a new value (same class of
 # quirk as machine_type in Section 1, just affecting different fields). This
 # doesn't affect anchor resolution or this task's n==1 contract, so no anchor/
-# sep workaround is needed here, but a future writer for these three fields
-# should account for it (e.g. re-append the unit/qualifier text after writing).
+# sep workaround is needed here - the writer (field_writer.set_field_value)
+# does NOT re-append the unit/qualifier text after writing, so the value
+# supplied to it must already be the full string including the unit and any
+# trailing qualifier (e.g. '19.4 A', '22 A (Power Source Side, RST)'), or that
+# text is lost. Accordingly, unlike every other numeric field in this schema,
+# starting_current_inverter deliberately has NO 'unit' key: build_prompt in
+# extractor.py tells the vision model "return the number only" for any field
+# with a 'unit', which would be wrong here (there is no separate non-bold
+# unit suffix in this all-bold paragraph for the writer to preserve on its
+# own - unlike, say, capacity's "700 kg" where "kg" is fixed template text
+# outside the bold span). The other two fields in this group
+# (starting_current_power_source, constant_current_power_source) are already
+# 'type': 'text' with no unit, for the same reason.
 SECTION_10_LOAD_TEST_EXTRA = [
     {'key': 'starting_current_inverter', 'anchor': 'Full Load Up Starting Current', 'section': SEC10,
-     'sep': EQUALS_SEP, 'occurrence_index': 0, 'type': 'number', 'unit': 'A'},
+     'sep': EQUALS_SEP, 'occurrence_index': 0, 'type': 'number'},
     {'key': 'starting_current_power_source', 'anchor': 'Full Load Up Starting Current', 'section': SEC10,
      'sep': EQUALS_SEP, 'occurrence_index': 1, 'type': 'text'},
     {'key': 'constant_current_power_source', 'anchor': 'Full Load Up Constant Current', 'section': SEC10,

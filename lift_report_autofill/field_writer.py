@@ -249,6 +249,25 @@ def set_counterweight(document, weight1, count1, weight2, count2):
     return 0
 
 
+def find_section_table(document, section):
+    """Locate the one real Table object living inside `section`'s block list
+    (e.g. the Load Test data table in Section 10), instead of assuming a
+    fixed doc.tables[N] index. A raw table index is exactly as brittle across
+    differently-edited base .docx files as a paragraph index would be - the
+    same problem this module's label/section-anchored approach exists to
+    avoid for every other field - so callers that need "the table in section
+    X" should use this rather than indexing doc.tables directly.
+
+    Raises KeyError if `section` is unknown or contains no Table."""
+    sections = build_section_map(document)
+    if section not in sections:
+        raise KeyError(f"Unknown section {section!r}. Known: {list(sections)}")
+    tables = [obj for obj in sections[section] if isinstance(obj, Table)]
+    if not tables:
+        raise KeyError(f"No table found in section {section!r}")
+    return tables[0]
+
+
 def set_table_cell(table, row, col, new_value):
     """Overwrite a table cell's text directly (used for the Load Test
     table)."""

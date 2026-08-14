@@ -12,12 +12,13 @@ import shutil
 import docx
 
 from lift_report_autofill.field_schema import (
-    HEADER_FIELDS, PAGE_1_FIELDS, PAGE_2_FIELDS,
-    LOAD_TEST_TABLE_INDEX, LOAD_TEST_TABLE_ROWS, LOAD_TEST_TABLE_COLS,
+    HEADER_FIELDS, PREAMBLE_FIELDS, PAGE_1_FIELDS, PAGE_2_FIELDS, SEC10,
+    LOAD_TEST_TABLE_ROWS, LOAD_TEST_TABLE_COLS,
 )
 from lift_report_autofill.extractor import render_pages_to_images, extract_fields
 from lift_report_autofill.field_writer import (
     set_field_value, set_field_value_all_pages, set_table_cell, set_counterweight,
+    find_section_table,
 )
 from lift_report_autofill.chart_patch import patch_load_test_chart
 
@@ -190,9 +191,27 @@ class App(tk.Tk):
         except ValueError:
             raise ValueError(f"{label} must be a number - got {raw!r}.") from None
 
+    @staticmethod
+    def _cell_float(text):
+        """Best-effort float parse of an existing table cell's text, used
+        only to seed the chart series for a Load Test cell the user left
+        blank (so the chart matches whatever value the base report's table
+        cell already carries instead of a fabricated 0.0). Returns 0.0 for
+        anything non-numeric rather than raising - by this point we're
+        reading text that was never user-reviewed input, just whatever was
+        already baked into the base report."""
+        try:
+            return float(text.strip())
+        except (TypeError, ValueError):
+            return 0.0
+
     def generate(self):
         if not self.base_docx_path:
             messagebox.showerror("Missing base report", "Choose a base report first.")
+            return
+
+        if not self.entries:
+            messagebox.showerror("Nothing extracted", 'Run "3. Extract" first.')
             return
 
         # Validate and convert every numeric field up front, before touching
@@ -227,49 +246,83 @@ class App(tk.Tk):
             return
         shutil.copy(self.base_docx_path, save_path)
 
-        # Everything from here through doc.save() assumes the base .docx has
-        # the exact section/table structure the field schema expects (e.g.
-        # docx.Document(save_path) succeeding, set_field_value finding each
-        # field['section'], doc.tables[LOAD_TEST_TABLE_INDEX] existing with
-        # enough rows/cols). If the user picked the wrong file via "1. Choose
-        # base report" (nothing upstream validates it's the right template),
-        # any of these can raise (KeyError/IndexError/etc.). docx.Document
-        # buffers everything in memory until doc.save() runs, so on failure
-        # here the file on disk is still just the unmodified copy made above
-        # by shutil.copy - not a half-written/corrupted file - so this is
-        # purely about surfacing a clear message instead of an unhandled
+        # Everything from here through doc.save() (and the chart patch right
+        # after it) assumes the base .docx has the exact section/table
+        # structure the field schema expects (e.g. docx.Document(save_path)
+        # succeeding, set_field_value finding each field['section'],
+        # find_section_table locating the Load Test table, chart1.xml having
+        # the expected <c:ser> shape). If the user picked the wrong file via
+        # "1. Choose base report" (nothing upstream validates it's the right
+        # template), any of these can raise (KeyError/IndexError/etc.).
+        # docx.Document buffers everything in memory until doc.save() runs,
+        # so on failure before doc.save() the file on disk is still just the
+        # unmodified copy made above by shutil.copy - not a half-written/
+        # corrupted file. A failure from patch_load_test_chart (which runs
+        # after doc.save()) is different: the .docx on disk by then does have
+        # the field/table writes applied, just not the chart patch - still
+        # far better to report clearly here than let it surface as a bare
         # traceback, matching every other failure path in this module.
+        not_written = []
         try:
             doc = docx.Document(save_path)
 
-            for field in HEADER_FIELDS:
-                value = self.entries[field['key']].get()
+            for field in HEADER_FIELDS + PREAMBLE_FIELDS:
+                var = self.entries.get(field['key'])
+                if var is None:
+                    continue
+                value = var.get()
                 if value:
-                    set_field_value_all_pages(doc, field['anchor'], value, sep=field.get('sep', r'\.?\s*:?\s*'))
+                    n = set_field_value_all_pages(doc, field['anchor'], value, sep=field.get('sep', r'\.?\s*:?\s*'))
+                    if n == 0:
+                        not_written.append(field['key'])
 
             for field in PAGE_1_FIELDS + PAGE_2_FIELDS:
-                value = self.entries[field['key']].get()
+                if field['section'] is None:
+                    continue  # header/preamble fields, already written above via set_field_value_all_pages
+                var = self.entries.get(field['key'])
+                if var is None:
+                    continue  # e.g. page 2 was never extracted (1-page source)
+                value = var.get()
                 if value:
-                    set_field_value(doc, field['anchor'], value, section=field['section'],
-                                     sep=field.get('sep', r'\.?\s*:?\s*'),
-                                     occurrence_index=field.get('occurrence_index', 0))
+                    n = set_field_value(doc, field['anchor'], value, section=field['section'],
+                                         sep=field.get('sep', r'\.?\s*:?\s*'),
+                                         occurrence_index=field.get('occurrence_index', 0))
+                    if n == 0:
+                        not_written.append(field['key'])
 
-            if all(weights_and_counts):
-                set_counterweight(doc, *weights_and_counts)
+            if weights_and_counts[0] and weights_and_counts[1]:
+                n = set_counterweight(doc, *weights_and_counts)
+                if n == 0:
+                    not_written.append('counterweight')
 
-            for load in LOAD_TEST_LOADS:
+            load_test_table = find_section_table(doc, SEC10)
+            chart_up_currents = list(up_currents)
+            chart_down_currents = list(down_currents)
+            for i, load in enumerate(LOAD_TEST_LOADS):
                 row = LOAD_TEST_TABLE_ROWS[load]
                 up_val, up_volt, down_val, down_volt = table_values[load]
+                up_col = LOAD_TEST_TABLE_COLS['up_current']
+                down_col = LOAD_TEST_TABLE_COLS['down_current']
                 if up_val:
-                    set_table_cell(doc.tables[LOAD_TEST_TABLE_INDEX], row, LOAD_TEST_TABLE_COLS['up_current'], up_val)
+                    set_table_cell(load_test_table, row, up_col, up_val)
+                else:
+                    # Blank entry: leave the base report's existing cell value
+                    # alone, and use it (not a fabricated 0.0) for the chart
+                    # series below so the chart doesn't contradict the table.
+                    chart_up_currents[i] = self._cell_float(load_test_table.rows[row].cells[up_col].text)
                 if up_volt:
-                    set_table_cell(doc.tables[LOAD_TEST_TABLE_INDEX], row, LOAD_TEST_TABLE_COLS['up_voltage'], up_volt)
+                    set_table_cell(load_test_table, row, LOAD_TEST_TABLE_COLS['up_voltage'], up_volt)
                 if down_val:
-                    set_table_cell(doc.tables[LOAD_TEST_TABLE_INDEX], row, LOAD_TEST_TABLE_COLS['down_current'], down_val)
+                    set_table_cell(load_test_table, row, down_col, down_val)
+                else:
+                    chart_down_currents[i] = self._cell_float(load_test_table.rows[row].cells[down_col].text)
                 if down_volt:
-                    set_table_cell(doc.tables[LOAD_TEST_TABLE_INDEX], row, LOAD_TEST_TABLE_COLS['down_voltage'], down_volt)
+                    set_table_cell(load_test_table, row, LOAD_TEST_TABLE_COLS['down_voltage'], down_volt)
 
             doc.save(save_path)
+
+            if any(chart_up_currents) or any(chart_down_currents):
+                patch_load_test_chart(save_path, chart_up_currents, chart_down_currents)
         except Exception as exc:
             messagebox.showerror(
                 "Template mismatch",
@@ -277,11 +330,14 @@ class App(tk.Tk):
             self.status.config(text="Failed to write the report - see error dialog.")
             return
 
-        if any(up_currents) or any(down_currents):
-            patch_load_test_chart(save_path, up_currents, down_currents)
-
         self.status.config(text=f"Saved: {save_path}")
-        messagebox.showinfo("Done", f"Report saved to:\n{save_path}\n\nProofread it before signing.")
+        message = f"Report saved to:\n{save_path}\n\nProofread it before signing."
+        if not_written:
+            message += (
+                f"\n\n{len(not_written)} field(s) could not be located in this base "
+                f"report and were not written:\n" + ", ".join(not_written)
+            )
+        messagebox.showinfo("Done", message)
 
 
 def main():
