@@ -123,8 +123,8 @@ class App(tk.Tk):
         self.table_entries = {}
         self.counterweight_entries = {}
 
-        page1_raw = self._extract_page(0, HEADER_FIELDS + PAGE_1_FIELDS, "page 1 (sections 1-4)")
-        for field in HEADER_FIELDS + PAGE_1_FIELDS:
+        page1_raw = self._extract_page(0, PAGE_1_FIELDS, "page 1 (sections 1-4)")
+        for field in PAGE_1_FIELDS:
             self._add_field_row(field, page1_raw.get(field['key'], ''))
 
         if len(self.page_images) >= 2:
@@ -218,6 +218,7 @@ class App(tk.Tk):
                 down_currents.append(self._parse_float(f"Load Test table {load}% Down Current", down_val))
         except ValueError as exc:
             messagebox.showerror("Invalid value", str(exc))
+            self.status.config(text="Invalid value - see error dialog.")
             return
 
         save_path = filedialog.asksaveasfilename(defaultextension='.docx',
@@ -225,36 +226,57 @@ class App(tk.Tk):
         if not save_path:
             return
         shutil.copy(self.base_docx_path, save_path)
-        doc = docx.Document(save_path)
 
-        for field in HEADER_FIELDS:
-            value = self.entries[field['key']].get()
-            if value:
-                set_field_value_all_pages(doc, field['anchor'], value, sep=field.get('sep', r'\.?\s*:?\s*'))
+        # Everything from here through doc.save() assumes the base .docx has
+        # the exact section/table structure the field schema expects (e.g.
+        # docx.Document(save_path) succeeding, set_field_value finding each
+        # field['section'], doc.tables[LOAD_TEST_TABLE_INDEX] existing with
+        # enough rows/cols). If the user picked the wrong file via "1. Choose
+        # base report" (nothing upstream validates it's the right template),
+        # any of these can raise (KeyError/IndexError/etc.). docx.Document
+        # buffers everything in memory until doc.save() runs, so on failure
+        # here the file on disk is still just the unmodified copy made above
+        # by shutil.copy - not a half-written/corrupted file - so this is
+        # purely about surfacing a clear message instead of an unhandled
+        # traceback, matching every other failure path in this module.
+        try:
+            doc = docx.Document(save_path)
 
-        for field in PAGE_1_FIELDS + PAGE_2_FIELDS:
-            value = self.entries[field['key']].get()
-            if value:
-                set_field_value(doc, field['anchor'], value, section=field['section'],
-                                 sep=field.get('sep', r'\.?\s*:?\s*'),
-                                 occurrence_index=field.get('occurrence_index', 0))
+            for field in HEADER_FIELDS:
+                value = self.entries[field['key']].get()
+                if value:
+                    set_field_value_all_pages(doc, field['anchor'], value, sep=field.get('sep', r'\.?\s*:?\s*'))
 
-        if all(weights_and_counts):
-            set_counterweight(doc, *weights_and_counts)
+            for field in PAGE_1_FIELDS + PAGE_2_FIELDS:
+                value = self.entries[field['key']].get()
+                if value:
+                    set_field_value(doc, field['anchor'], value, section=field['section'],
+                                     sep=field.get('sep', r'\.?\s*:?\s*'),
+                                     occurrence_index=field.get('occurrence_index', 0))
 
-        for load in LOAD_TEST_LOADS:
-            row = LOAD_TEST_TABLE_ROWS[load]
-            up_val, up_volt, down_val, down_volt = table_values[load]
-            if up_val:
-                set_table_cell(doc.tables[LOAD_TEST_TABLE_INDEX], row, LOAD_TEST_TABLE_COLS['up_current'], up_val)
-            if up_volt:
-                set_table_cell(doc.tables[LOAD_TEST_TABLE_INDEX], row, LOAD_TEST_TABLE_COLS['up_voltage'], up_volt)
-            if down_val:
-                set_table_cell(doc.tables[LOAD_TEST_TABLE_INDEX], row, LOAD_TEST_TABLE_COLS['down_current'], down_val)
-            if down_volt:
-                set_table_cell(doc.tables[LOAD_TEST_TABLE_INDEX], row, LOAD_TEST_TABLE_COLS['down_voltage'], down_volt)
+            if all(weights_and_counts):
+                set_counterweight(doc, *weights_and_counts)
 
-        doc.save(save_path)
+            for load in LOAD_TEST_LOADS:
+                row = LOAD_TEST_TABLE_ROWS[load]
+                up_val, up_volt, down_val, down_volt = table_values[load]
+                if up_val:
+                    set_table_cell(doc.tables[LOAD_TEST_TABLE_INDEX], row, LOAD_TEST_TABLE_COLS['up_current'], up_val)
+                if up_volt:
+                    set_table_cell(doc.tables[LOAD_TEST_TABLE_INDEX], row, LOAD_TEST_TABLE_COLS['up_voltage'], up_volt)
+                if down_val:
+                    set_table_cell(doc.tables[LOAD_TEST_TABLE_INDEX], row, LOAD_TEST_TABLE_COLS['down_current'], down_val)
+                if down_volt:
+                    set_table_cell(doc.tables[LOAD_TEST_TABLE_INDEX], row, LOAD_TEST_TABLE_COLS['down_voltage'], down_volt)
+
+            doc.save(save_path)
+        except Exception as exc:
+            messagebox.showerror(
+                "Template mismatch",
+                f"This base report doesn't match the expected template structure: {exc}")
+            self.status.config(text="Failed to write the report - see error dialog.")
+            return
+
         if any(up_currents) or any(down_currents):
             patch_load_test_chart(save_path, up_currents, down_currents)
 
