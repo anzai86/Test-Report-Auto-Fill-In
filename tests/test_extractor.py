@@ -1,3 +1,5 @@
+import logging
+
 import fitz  # PyMuPDF
 from lift_report_autofill.extractor import render_pages_to_images, build_prompt
 from lift_report_autofill.field_schema import SECTION_1_SPECIFICATION
@@ -33,3 +35,45 @@ def test_extract_fields_raises_clear_error_when_ollama_unreachable(monkeypatch):
         assert False, "expected RuntimeError"
     except RuntimeError as exc:
         assert 'ollama pull' in str(exc)
+
+
+def test_extract_fields_logs_warning_when_no_json_object_found(monkeypatch, caplog):
+    import ollama
+    from lift_report_autofill.extractor import extract_fields
+    from PIL import Image
+
+    garbage_content = "Sorry, I cannot read this handwriting clearly."
+
+    def fake_chat(*args, **kwargs):
+        return {'message': {'content': garbage_content}}
+
+    monkeypatch.setattr(ollama, 'chat', fake_chat)
+    image = Image.new('RGB', (10, 10))
+
+    with caplog.at_level(logging.WARNING):
+        result = extract_fields(image, SECTION_1_SPECIFICATION, model='qwen2.5vl:7b')
+
+    assert result == {field['key']: '' for field in SECTION_1_SPECIFICATION}
+    assert len(caplog.records) == 1
+    assert caplog.records[0].levelno == logging.WARNING
+    assert garbage_content in caplog.text
+
+
+def test_extract_fields_raises_clear_error_when_braces_found_but_json_invalid(monkeypatch):
+    import ollama
+    from lift_report_autofill.extractor import extract_fields
+    from PIL import Image
+
+    malformed_content = "Here is the data: {not: valid, json, at, all}"
+
+    def fake_chat(*args, **kwargs):
+        return {'message': {'content': malformed_content}}
+
+    monkeypatch.setattr(ollama, 'chat', fake_chat)
+    image = Image.new('RGB', (10, 10))
+    try:
+        extract_fields(image, SECTION_1_SPECIFICATION, model='qwen2.5vl:7b')
+        assert False, "expected RuntimeError"
+    except RuntimeError as exc:
+        assert 'valid JSON' in str(exc)
+        assert malformed_content in str(exc)

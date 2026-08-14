@@ -9,6 +9,7 @@ PAGE_1_FIELDS, PAGE_2_FIELDS, ...) without importing field_schema directly.
 """
 import io
 import json
+import logging
 import fitz
 from PIL import Image
 import ollama
@@ -80,5 +81,16 @@ def extract_fields(image, fields, model='qwen2.5vl:7b'):
     except json.JSONDecodeError:
         start, end = content.find('{'), content.rfind('}')
         if start == -1 or end == -1:
+            logging.warning(
+                "Model %r did not return any JSON object for extract_fields; "
+                "falling back to blank values for all %d field(s). Raw response: %r",
+                model, len(fields), content,
+            )
             return {field['key']: '' for field in fields}
-        return json.loads(content[start:end + 1])
+        try:
+            return json.loads(content[start:end + 1])
+        except json.JSONDecodeError as exc:
+            raise RuntimeError(
+                f"Model {model!r} did not return valid JSON for extract_fields. "
+                f"Raw response: {content!r}"
+            ) from exc
