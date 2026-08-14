@@ -160,13 +160,68 @@ SECTION_3_GOVERNOR = [
     {'key': 'door_bypass_device', 'anchor': 'Landing and car door bypass device', 'section': SEC3, 'type': 'yesno'},
 ]
 
+SEC4 = '4.\tCLEARANCE'
+
+SECTION_4_CLEARANCE = [
+    {'key': 'car_run_by', 'anchor': 'Car Run By', 'section': SEC4, 'type': 'number', 'unit': 'mm'},
+    {'key': 'cwt_run_by', 'anchor': 'Cwt. Run By', 'section': SEC4, 'type': 'number', 'unit': 'mm'},
+    {'key': 'car_headroom', 'anchor': 'Car Headroom', 'section': SEC4, 'type': 'number', 'unit': 'mm'},
+    {'key': 'car_top_clearance_500', 'anchor': 'Car Top Clearance (500mm above any Equipment)', 'section': SEC4,
+     'type': 'number', 'unit': 'mm'},
+    {'key': 'car_top_clearance_100', 'anchor': 'Car Top Clearance (100mm above guide shoe, rope termination, header)',
+     'section': SEC4, 'type': 'number', 'unit': 'mm'},
+    {'key': 'car_top_clearance_300', 'anchor': 'Car Top Clearance (300mm above Barricade)', 'section': SEC4,
+     'type': 'number', 'unit': 'mm'},
+    {'key': 'car_top_toe_board', 'anchor': 'Car top toe board (minimum 100mm)', 'section': SEC4,
+     'type': 'number', 'unit': 'mm'},
+    {'key': 'car_top_barricade', 'anchor': 'Car top Barricade (minimum 1100mm)', 'section': SEC4,
+     'type': 'number', 'unit': 'mm'},
+    {'key': 'cwt_top_clearance', 'anchor': 'Cwt Top Clearance', 'section': SEC4, 'type': 'number', 'unit': 'mm'},
+    {'key': 'pit_clearance', 'anchor': 'Pit Clearance', 'section': SEC4, 'type': 'number', 'unit': 'mm'},
+    {'key': 'car_to_cwt', 'anchor': 'Car to Cwt', 'section': SEC4, 'type': 'number', 'unit': 'mm'},
+    {'key': 'cwt_to_cwt_screen', 'anchor': 'Cwt to Cwt Screen', 'section': SEC4, 'type': 'number', 'unit': 'mm'},
+    {'key': 'car_sill_min', 'anchor': 'Car Sill To Landing Sill', 'section': SEC4, 'type': 'number', 'unit': 'mm'},
+    # car_sill_max anchors on "(min):" instead of "(max):" because the real fixture
+    # (paragraph 38) has the structure "30 mm (min): 34 mm (max)" where the second
+    # value (34 mm - the maximum) appears after "(min):". Using "(min):" as the anchor
+    # correctly extracts the max value despite the apparent semantic mismatch; this is
+    # the layout in the actual test report template. The alternative "(max)" has no
+    # colon in the document and comes after the value, so it cannot anchor the extraction.
+    {'key': 'car_sill_max', 'anchor': '(min):', 'section': SEC4, 'type': 'number', 'unit': 'mm'},
+    {'key': 'governor_weight', 'anchor': 'Governor Weight', 'section': SEC4, 'type': 'number', 'unit': 'mm'},
+    {'key': 'final_up_limit', 'anchor': 'Final Up Limit', 'section': SEC4, 'type': 'number', 'unit': 'mm'},
+    {'key': 'final_down_limit', 'anchor': 'Final Down Limit', 'section': SEC4, 'type': 'number', 'unit': 'mm'},
+    {'key': 'buffer_height', 'anchor': 'Buffer Height', 'section': SEC4, 'type': 'number', 'unit': 'mm'},
+    # car_buffer_height requires a compound anchor including the descriptive text
+    # that appears between the label and the value. In the real fixture (paragraph 41,
+    # Section 4), the field is structured as "Car Buffer Height: (Measure from Pit
+    # Floor to Top of Compressed Buffer) : 1240 mm". Using just "Car Buffer Height"
+    # as anchor fails because the separator pattern matches the first colon, then
+    # encounters the description text (in parentheses) before reaching the bold value.
+    # The compound anchor ensures we skip past the description and match the correct
+    # bold value. This follows the same pattern as safety_gear_result in Section 3.
+    {'key': 'car_buffer_height', 'anchor': 'Car Buffer Height: (Measure from Pit Floor to Top of Compressed Buffer)',
+     'section': SEC4, 'type': 'number', 'unit': 'mm'},
+    {'key': 'cwt_screen', 'anchor': 'Cwt Screen', 'section': SEC4, 'type': 'number', 'unit': 'mm'},
+    # pit_to_cwt_screen_bottom requires a compound anchor including the parenthetical
+    # specification. In the real fixture (paragraph 41, Section 4), the field appears as
+    # "Pit to Cwt Screen Bottom (Min 300mm): 300 mm". Using just "Pit to Cwt Screen
+    # Bottom" as anchor fails because the separator pattern doesn't correctly navigate
+    # past the specification text in parentheses. The compound anchor including
+    # "(Min 300mm):" uniquely identifies the correct position and correctly matches
+    # the value. This follows the pattern of compound anchors used in earlier sections.
+    {'key': 'pit_to_cwt_screen_bottom', 'anchor': 'Pit to Cwt Screen Bottom (Min 300mm):',
+     'section': SEC4, 'type': 'number', 'unit': 'mm'},
+    {'key': 'pit_depth', 'anchor': 'Pit Depth', 'section': SEC4, 'type': 'number', 'unit': 'mm'},
+]
+
 # Fill in defaults for keys that most fields don't need to set explicitly, so
 # every field dict in ALL_FIELDS has the full, consistent key set described
 # in the module docstring.
-for _field in HEADER_FIELDS + PREAMBLE_FIELDS + SECTION_1_SPECIFICATION + SECTION_2_MEGGAR + SECTION_3_GOVERNOR:
+for _field in HEADER_FIELDS + PREAMBLE_FIELDS + SECTION_1_SPECIFICATION + SECTION_2_MEGGAR + SECTION_3_GOVERNOR + SECTION_4_CLEARANCE:
     _field.setdefault('sep', DEFAULT_SEP)
     _field.setdefault('occurrence_index', 0)
     _field.setdefault('choices', None)
     _field.setdefault('unit', None)
 
-ALL_FIELDS = HEADER_FIELDS + PREAMBLE_FIELDS + SECTION_1_SPECIFICATION + SECTION_2_MEGGAR + SECTION_3_GOVERNOR
+ALL_FIELDS = HEADER_FIELDS + PREAMBLE_FIELDS + SECTION_1_SPECIFICATION + SECTION_2_MEGGAR + SECTION_3_GOVERNOR + SECTION_4_CLEARANCE
