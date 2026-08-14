@@ -1,0 +1,116 @@
+"""Declarative field schema mapping logical field keys to their location in
+the Lift Test Report .docx template (anchor label text, section, separator,
+and value type/choices).
+
+Each field dict has keys:
+    key                 str   - stable identifier used by callers (extractor, GUI, etc.)
+    anchor              str   - label text to search for in the document
+    section             str | None - section title as returned by
+                          field_writer.build_section_map, or None for the
+                          three header fields that repeat on every page.
+    sep                 str   - regex separator between the anchor and its
+                          value; defaults to field_writer.DEFAULT_SEP.
+    occurrence_index    int   - which match of `anchor` within the section
+                          to use, when the same anchor text occurs more than
+                          once; defaults to 0.
+    type                str   - one of 'text' | 'number' | 'choice' | 'yesno'.
+    choices             list[str] - only present when type == 'choice'.
+    unit                str | None - informational only (e.g. 'kg', 'm/min');
+                          never concatenated into a written value - the
+                          template already carries units as fixed
+                          non-bold text baked in next to the bold value.
+"""
+from lift_report_autofill.field_writer import DEFAULT_SEP
+
+SEC1 = '1. SPECIFICATION'
+
+HEADER_FIELDS = [
+    {'key': 'project_no', 'anchor': 'Project No', 'section': None, 'type': 'text'},
+    {'key': 'blk_lift_no', 'anchor': 'Blk/Lift No', 'section': None, 'type': 'text'},
+    {'key': 'site_name', 'anchor': 'Site Name', 'section': None, 'type': 'text'},
+]
+
+# 'Testing & Adjustment Completion Date' sits in the same page-1 preamble as
+# the header fields above (its paragraph precedes the '1. SPECIFICATION'
+# header table, so build_section_map does not group it under that section -
+# confirmed against tests/fixtures/T890 L1.docx paragraph 6). Unlike
+# HEADER_FIELDS it is NOT repeated on every page (occurs exactly once in the
+# whole document), so it cannot use set_field_value(section='1. SPECIFICATION',
+# ...) (0 matches - not part of that section's paragraph list) nor be folded
+# into HEADER_FIELDS (which assumes 3 occurrences). It is written the same
+# way as header fields - via set_field_value_all_pages - it just happens to
+# match only once.
+PREAMBLE_FIELDS = [
+    {'key': 'test_date', 'anchor': 'Testing & Adjustment Completion Date', 'section': None, 'type': 'text'},
+]
+
+SECTION_1_SPECIFICATION = [
+    {'key': 'type_of_lift', 'anchor': 'Type of Lift', 'section': SEC1, 'type': 'choice',
+     'choices': ['PL', 'FL', 'SL', 'GL', 'EL']},
+    # Trailing space (not a leading tab) disambiguates this from "Motor
+    # Capacity" (paragraph 8): "Capacity " (with the space that follows it
+    # here) never occurs in "Motor Capacity\t...", which has no space before
+    # its tab. A leading-tab anchor was tried first but is not safe here:
+    # the tab immediately before "Capacity" in the real document is itself
+    # part of the *previous* field's ("Type of Lift") bold value span, and
+    # field_writer._apply_span rewrites a cleared bold whitespace-only run to
+    # a plain space - so after type_of_lift is written first (as happens
+    # when fields are applied in this list's order against one document),
+    # a leading-tab anchor for capacity would stop matching.
+    {'key': 'capacity', 'anchor': 'Capacity ', 'section': SEC1, 'type': 'number', 'unit': 'kg'},
+    # KNOWN LIMITATION (see tests/test_field_schema.py
+    # test_machine_type_value_is_not_bold_in_this_sample and task-3-report.md):
+    # in tests/fixtures/T890 L1.docx, paragraph 7's value for this field -
+    # "TMLGL06B3 (S/N:260300240)" - is split across runs where only the
+    # "(S/N:260300240)" portion carries <w:b/>; "TMLGL06B3" itself has no
+    # bold run (confirmed via raw run XML). set_field_value requires the run
+    # immediately after the separator to be bold, so it cannot locate/replace
+    # this field's value in THIS specific filled sample (0 matches) even
+    # though the anchor and section below are correct and unambiguous - this
+    # looks like a one-off data-entry mistake in the sample (every sibling
+    # value in the document is fully bold) rather than a real anchor/sep
+    # problem, so no anchor/sep tweak fixes it. Left as-is (not patched into
+    # the shared fixture) pending a decision from a later task on whether to
+    # special-case this field's writer or correct the fixture.
+    {'key': 'machine_type', 'anchor': 'Machine Type', 'section': SEC1, 'type': 'text'},
+    {'key': 'operation', 'anchor': 'Operation', 'section': SEC1, 'type': 'choice',
+     'choices': ['1 Car', '2 Car', 'Group']},
+    {'key': 'speed', 'anchor': 'Speed', 'section': SEC1, 'type': 'number', 'unit': 'm/min'},
+    {'key': 'motor_capacity', 'anchor': 'Motor Capacity', 'section': SEC1, 'type': 'number', 'unit': 'KW'},
+    {'key': 'lift_travel', 'anchor': 'Lift Travel', 'section': SEC1, 'type': 'number', 'unit': 'mm'},
+    {'key': 'car_buffer_stroke', 'anchor': 'Car Buffer (Stroke)', 'section': SEC1, 'type': 'text'},
+    {'key': 'motor_rated_current', 'anchor': 'Motor Rated Current', 'section': SEC1, 'type': 'number', 'unit': 'A'},
+    {'key': 'total_height', 'anchor': 'Total Height', 'section': SEC1, 'type': 'number', 'unit': 'mm'},
+    {'key': 'cwt_buffer_stroke', 'anchor': 'Cwt Buffer (Stroke)', 'section': SEC1, 'type': 'text'},
+    {'key': 'motor_rated_voltage', 'anchor': 'Motor Rated Voltage', 'section': SEC1, 'type': 'number', 'unit': 'V'},
+    {'key': 'openings_storeys', 'anchor': 'No. of Openings / Storeys', 'section': SEC1, 'type': 'text'},
+    {'key': 'roping', 'anchor': 'Roping', 'section': SEC1, 'type': 'choice',
+     'choices': ['1:1', '2:1', '3:1', '4:1']},
+    {'key': 'motor_frequency', 'anchor': 'Motor Frequency', 'section': SEC1, 'type': 'number', 'unit': 'Hz'},
+    {'key': 'floor_served_front', 'anchor': 'Front', 'section': SEC1, 'type': 'text'},
+    {'key': 'floor_served_rear', 'anchor': 'Rear', 'section': SEC1, 'type': 'text'},
+    {'key': 'main_rope', 'anchor': 'Main Rope', 'section': SEC1, 'type': 'text'},
+    {'key': 'motor_rpm', 'anchor': 'Motor RPM', 'section': SEC1, 'type': 'number', 'unit': 'r/min'},
+    {'key': 'lift_model', 'anchor': 'Lift Model', 'section': SEC1, 'type': 'text'},
+    {'key': 'car_guide_rail', 'anchor': 'Car Guide Rail', 'section': SEC1, 'type': 'text'},
+    {'key': 'cwt_guide_rail', 'anchor': 'Cwt. Guide Rail', 'section': SEC1, 'type': 'text'},
+    {'key': 'door_type', 'anchor': 'DoorType', 'section': SEC1, 'type': 'choice',
+     'choices': ['CO', '2SL', '2SR', '2CO', '3SL', '3SR', '2U']},
+    {'key': 'door_operating_system', 'anchor': 'Door Operating System', 'section': SEC1, 'type': 'text'},
+    {'key': 'door_size', 'anchor': 'Door Size', 'section': SEC1, 'type': 'text'},
+    {'key': 'internal_car_size', 'anchor': 'Internal Car Size', 'section': SEC1, 'type': 'text'},
+    {'key': 'installer_name', 'anchor': 'Installer Name', 'section': SEC1, 'type': 'text'},
+    {'key': 'year_of_installation', 'anchor': 'Year Of Installation', 'section': SEC1, 'type': 'number'},
+    {'key': 'installation_serial_no', 'anchor': 'Installation Serial No.', 'section': SEC1, 'type': 'text'},
+]
+
+# Fill in defaults for keys that most fields don't need to set explicitly, so
+# every field dict in ALL_FIELDS has the full, consistent key set described
+# in the module docstring.
+for _field in HEADER_FIELDS + PREAMBLE_FIELDS + SECTION_1_SPECIFICATION:
+    _field.setdefault('sep', DEFAULT_SEP)
+    _field.setdefault('occurrence_index', 0)
+    _field.setdefault('choices', None)
+    _field.setdefault('unit', None)
+
+ALL_FIELDS = HEADER_FIELDS + PREAMBLE_FIELDS + SECTION_1_SPECIFICATION

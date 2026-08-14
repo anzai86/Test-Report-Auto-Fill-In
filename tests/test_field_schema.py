@@ -1,0 +1,65 @@
+import docx
+from lift_report_autofill.field_writer import set_field_value, set_field_value_all_pages
+from lift_report_autofill.field_schema import SECTION_1_SPECIFICATION, HEADER_FIELDS, PREAMBLE_FIELDS
+
+FIXTURE = r"tests/fixtures/T890 L1.docx"
+
+
+def test_every_header_field_locates_all_three_occurrences():
+    doc = docx.Document(FIXTURE)
+    for field in HEADER_FIELDS:
+        n = set_field_value_all_pages(doc, field['anchor'], 'X-TEST-VALUE', sep=field.get('sep', r'\.?\s*:?\s*'))
+        assert n == 3, f"{field['key']} matched {n} times, expected 3"
+
+
+def test_every_preamble_field_locates_exactly_one_occurrence():
+    # PREAMBLE_FIELDS (e.g. test_date) sit before the '1. SPECIFICATION'
+    # header table, so unlike HEADER_FIELDS they are not repeated per page -
+    # they occur exactly once in the whole document and are written via
+    # set_field_value_all_pages (no section scoping available for them).
+    doc = docx.Document(FIXTURE)
+    for field in PREAMBLE_FIELDS:
+        n = set_field_value_all_pages(doc, field['anchor'], 'X-TEST-VALUE', sep=field.get('sep', r'\.?\s*:?\s*'))
+        assert n == 1, f"{field['key']} matched {n} times, expected 1"
+
+
+# 'machine_type' is excluded here - see the KNOWN LIMITATION comment on its
+# entry in field_schema.py and test_machine_type_value_is_not_bold_in_this_sample
+# below: its value in tests/fixtures/T890 L1.docx is not fully bold, which is
+# a data-entry defect in this one sample (not an anchor/sep/section mistake),
+# so it cannot satisfy the "exactly 1 match" contract that every other
+# Section 1 field genuinely does satisfy.
+_RESOLVABLE_SECTION_1_FIELDS = [f for f in SECTION_1_SPECIFICATION if f['key'] != 'machine_type']
+
+
+def test_every_section_1_field_locates_at_least_one_occurrence():
+    doc = docx.Document(FIXTURE)
+    for field in _RESOLVABLE_SECTION_1_FIELDS:
+        n = set_field_value(
+            doc, field['anchor'], 'X-TEST-VALUE',
+            section=field['section'], sep=field.get('sep', r'\.?\s*:?\s*'),
+            occurrence_index=field.get('occurrence_index', 0),
+        )
+        assert n == 1, f"{field['key']} (anchor={field['anchor']!r}) matched {n} times, expected 1"
+
+
+def test_machine_type_value_is_not_bold_in_this_sample():
+    # Documents a real, verified defect in tests/fixtures/T890 L1.docx
+    # (paragraph 7): the "Machine Type" field's value "TMLGL06B3
+    # (S/N:260300240)" has bold formatting only on the "(S/N:260300240)"
+    # portion - "TMLGL06B3" itself has no <w:b/> on its runs, unlike every
+    # other value in the document. set_field_value requires the run
+    # immediately following the separator to be bold, so it reports 0
+    # matches here through no fault of the anchor/section/sep - this test
+    # pins down that known, current behavior so a future fix (either a
+    # fixture correction or a dedicated writer for this field) has a
+    # regression guard to update deliberately, instead of this silently
+    # starting to fail (or silently starting to pass and going unnoticed).
+    doc = docx.Document(FIXTURE)
+    field = next(f for f in SECTION_1_SPECIFICATION if f['key'] == 'machine_type')
+    n = set_field_value(
+        doc, field['anchor'], 'X-TEST-VALUE',
+        section=field['section'], sep=field.get('sep', r'\.?\s*:?\s*'),
+        occurrence_index=field.get('occurrence_index', 0),
+    )
+    assert n == 0
