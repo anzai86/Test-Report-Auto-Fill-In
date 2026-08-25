@@ -63,9 +63,10 @@ Ovis2 and PaddleOCR are dropped from this design:
   so the rest of the app — including tests that don't touch extraction — never pays that
   cost), loads the HunyuanOCR model + processor once into a module-level cache, and reuses
   that cache for every subsequent call in the process (no reload per page).
-- Model download progress: the loading step accepts an optional `on_status(message)`
-  callback so `app.py` can show "Downloading model..." / "Loading model..." /
-  "Reading page..." in the existing status label, mirroring today's
+- Model download progress: rather than threading a progress callback through
+  `extract_fields` (unnecessary plumbing for a one-time, first-run-only event), `app.py` sets
+  a static status message before calling `extract_fields` that mentions the possible
+  first-run download, mirroring today's
   "Reading {label} with local vision model (this may take a while)..." message.
 - Reuses the existing JSON-parsing/fallback logic from today's `extract_fields` unchanged
   (blank-out-all-fields on unparseable output, warn-and-log, raise `RuntimeError` with the
@@ -80,9 +81,8 @@ Ovis2 and PaddleOCR are dropped from this design:
   the model's HuggingFace card at implementation time, since it's a custom
   (`trust_remote_code=True`) architecture rather than a standard `transformers` model class.
 
-`app.py`: no structural changes beyond passing the `on_status` callback into `extract_fields`
-so first-run download progress is visible; the status message changes from "local vision
-model" to "local OCR model".
+`app.py`: no structural changes; the status message changes from "local vision model" to
+"local OCR model" and mentions the possible first-run model download.
 
 ## Dependencies
 
