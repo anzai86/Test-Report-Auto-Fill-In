@@ -106,6 +106,7 @@ def test_every_section_5_field_locates_exactly_one_occurrence():
             doc, field['anchor'], 'X-TEST-VALUE',
             section=field['section'], sep=field.get('sep', r'\.?\s*:?\s*'),
             occurrence_index=field.get('occurrence_index', 0),
+            value_occurrence=field.get('value_occurrence', 0),
         )
         assert n == 1, f"{field['key']} (anchor={field['anchor']!r}) matched {n} times, expected 1"
 
@@ -117,6 +118,7 @@ def test_every_section_6_field_locates_exactly_one_occurrence():
             doc, field['anchor'], 'X-TEST-VALUE',
             section=field['section'], sep=field.get('sep', r'\.?\s*:?\s*'),
             occurrence_index=field.get('occurrence_index', 0),
+            value_occurrence=field.get('value_occurrence', 0),
         )
         assert n == 1, f"{field['key']} (anchor={field['anchor']!r}) matched {n} times, expected 1"
 

@@ -104,9 +104,27 @@ SECTION_1_SPECIFICATION = [
     {'key': 'floor_served_rear', 'anchor': 'Rear', 'section': SEC1, 'type': 'text'},
     {'key': 'main_rope', 'anchor': 'Main Rope', 'section': SEC1, 'type': 'text'},
     {'key': 'motor_rpm', 'anchor': 'Motor RPM', 'section': SEC1, 'type': 'number', 'unit': 'r/min'},
-    {'key': 'lift_model', 'anchor': 'Lift Model', 'section': SEC1, 'type': 'text'},
-    {'key': 'car_guide_rail', 'anchor': 'Car Guide Rail', 'section': SEC1, 'type': 'text'},
-    {'key': 'cwt_guide_rail', 'anchor': 'Cwt. Guide Rail', 'section': SEC1, 'type': 'text'},
+    # anchor 'Lift Model' is correct for locating this value in the base .docx template, but the
+    # handwritten source form prints this same value under a differently-worded label, "Model Of
+    # Lift" - not "Lift Model" literally anywhere on the page. Without extract_label overriding
+    # what's shown to the vision model, it can't find text matching the anchor and instead grabs
+    # an unrelated, unlabeled handwritten value from elsewhere on the page (e.g. a model/plate
+    # number scrawled above the section header with no label of its own).
+    {'key': 'lift_model', 'anchor': 'Lift Model', 'extract_label': 'Model Of Lift', 'section': SEC1, 'type': 'text'},
+    # Both guide rail lines carry pre-printed reference text ("5/8/13/18/24/30/37
+    # kg/m" - the standard rail weight options) immediately after the label; the
+    # actual answer is a separate handwritten rail type code (e.g. "T89-1/B")
+    # squeezed in next to that printed list. Without the hint below, the vision
+    # model reads the printed weight list as if it were the handwritten answer
+    # and misses the real handwritten code entirely.
+    {'key': 'car_guide_rail', 'anchor': 'Car Guide Rail', 'section': SEC1, 'type': 'text',
+     'hint': 'The printed text "5/8/13/18/24/30/37 kg/m" next to this label is '
+             'pre-printed reference text, NOT the answer - ignore it. The actual '
+             'value is a handwritten rail type code (e.g. "T89-1/B") written near it.'},
+    {'key': 'cwt_guide_rail', 'anchor': 'Cwt. Guide Rail', 'section': SEC1, 'type': 'text',
+     'hint': 'The printed text "5/8/13/18/24/30/37 kg/m" next to this label is '
+             'pre-printed reference text, NOT the answer - ignore it. The actual '
+             'value is a handwritten rail type code (e.g. "T89-1/B") written near it.'},
     {'key': 'door_type', 'anchor': 'DoorType', 'section': SEC1, 'type': 'choice',
      'choices': ['CO', '2SL', '2SR', '2CO', '3SL', '3SR', '2U']},
     {'key': 'door_operating_system', 'anchor': 'Door Operating System', 'section': SEC1, 'type': 'text'},
@@ -166,7 +184,12 @@ SECTION_3_GOVERNOR = [
     # Using the full qualified label ensures uniqueness and semantic clarity,
     # preventing collisions if the template adds other fields with generic
     # "Pawl Devices" text elsewhere.
-    {'key': 'pawl_devices', 'anchor': 'Pawl Devices Operation (Goods Lift)', 'section': SEC3, 'type': 'text'},
+    # Printed choices are "Yes / No / NA" (unlike the plain Yes/No fields elsewhere in this
+    # section) - as a plain 'text' field, the extraction prompt never told the vision model this
+    # was a circle-one-of-three-options field, so it had no reason to notice "NA" was circled and
+    # defaulted to guessing "Yes" instead.
+    {'key': 'pawl_devices', 'anchor': 'Pawl Devices Operation (Goods Lift)', 'section': SEC3, 'type': 'choice',
+     'choices': ['Yes', 'No', 'NA']},
     {'key': 'ucmp_operation', 'anchor': 'Activation of UCMP Operation', 'section': SEC3, 'type': 'yesno'},
     {'key': 'acop', 'anchor': 'Ascending Car Overspeed Protection', 'section': SEC3, 'type': 'yesno'},
     {'key': 'door_bypass_device', 'anchor': 'Landing and car door bypass device', 'section': SEC3, 'type': 'yesno'},
@@ -244,7 +267,24 @@ SECTION_5_REFUGE_CAR_TOP = [
     # has one. The data line uniquely has two spaces after the colon (": "), while requirement
     # lines have one space (": "). Using the double-space anchor "Car Top Refuge Space (Area):  "
     # (with two trailing spaces) uniquely identifies and matches only the data line.
-    {'key': 'refuge_car_top_area', 'anchor': 'Car Top Refuge Space (Area):  ', 'section': SEC5, 'type': 'text'},
+    #
+    # The data line's value is itself two independent bold numbers - width and depth - packed
+    # after the single anchor with no anchor text of their own between them (e.g. "500 (m) X  700
+    # (m)"), and the digits vary per report so a second fixed-text anchor can't reliably target
+    # the depth number either. Split into two fields sharing the same anchor, addressed by
+    # value_occurrence (0 = first bold span, 1 = second) - see field_writer._find_bold_span. A
+    # single combined field here would only ever overwrite the first number, leaving the second
+    # dangling and producing duplicated garbage like "700 (M) X 500 (M) (m) X  700  (m)".
+    # Both fields share one anchor/label, so the extraction prompt can't tell width from depth by
+    # label text alone - the hint below tells the model which of the two numbers in "___ (M) X
+    # ___ (M)" each one is, keeping the read value in the same first/second textual slot it came
+    # from (so it lands in the same bold run the template originally had it in).
+    {'key': 'refuge_car_top_area_width', 'anchor': 'Car Top Refuge Space (Area):  ', 'section': SEC5,
+     'type': 'text', 'value_occurrence': 0,
+     'hint': 'This is the FIRST number, before "X", in the filled-in "___ (M) X ___ (M)" area line.'},
+    {'key': 'refuge_car_top_area_depth', 'anchor': 'Car Top Refuge Space (Area):  ', 'section': SEC5,
+     'type': 'text', 'value_occurrence': 1,
+     'hint': 'This is the SECOND number, after "X", in the filled-in "___ (M) X ___ (M)" area line.'},
     {'key': 'refuge_car_top_clearance_1m', 'anchor': 'Car Top Clearance With 1m Refuge Space', 'section': SEC5,
      'type': 'number', 'unit': 'mm'},
     {'key': 'refuge_car_top_clearance_2m', 'anchor': 'Car Top Clearance With 2m Refuge Space', 'section': SEC5,
@@ -263,7 +303,17 @@ SECTION_6_REFUGE_PIT = [
     # "Lift Pit Refuge Space (Area)". The data line uniquely has two spaces after the colon
     # (":  "), while requirement lines have one space (": "). Using the double-space anchor
     # "Pit Refuge Space (Area):  " uniquely identifies the data line.
-    {'key': 'refuge_pit_area', 'anchor': 'Pit Refuge Space (Area):  ', 'section': SEC6, 'type': 'text'},
+    #
+    # Same two-bold-numbers-per-anchor structure as refuge_car_top_area above (e.g. "500 (m) X
+    # 700  (m)") - split into width/depth by value_occurrence for the same reason: a single
+    # combined field only ever overwrites the first number, leaving the second dangling. Same
+    # width/first-number vs depth/second-number hint too, for the same reason (shared anchor).
+    {'key': 'refuge_pit_area_width', 'anchor': 'Pit Refuge Space (Area):  ', 'section': SEC6,
+     'type': 'text', 'value_occurrence': 0,
+     'hint': 'This is the FIRST number, before "X", in the filled-in "___ (M) X ___ (M)" area line.'},
+    {'key': 'refuge_pit_area_depth', 'anchor': 'Pit Refuge Space (Area):  ', 'section': SEC6,
+     'type': 'text', 'value_occurrence': 1,
+     'hint': 'This is the SECOND number, after "X", in the filled-in "___ (M) X ___ (M)" area line.'},
     {'key': 'refuge_pit_depth_0_5m', 'anchor': 'Pit Depth When Lift Level With 0.5m Refuge Space', 'section': SEC6,
      'type': 'text'},
     {'key': 'refuge_pit_depth_1m', 'anchor': 'Pit Depth When Lift Level With 1m Refuge Space', 'section': SEC6,

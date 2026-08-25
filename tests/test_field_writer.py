@@ -81,6 +81,26 @@ def test_set_field_value_second_occurrence_in_same_paragraph():
     assert '30 A (Power Source Side, RST)' in para_text
 
 
+def test_set_field_value_targets_second_bold_span_after_same_anchor():
+    # "Pit Refuge Space (Area):  500 (m) X  700  (m)" packs two independent bold
+    # values (width, depth) after a single anchor with no anchor text of its own
+    # between them. value_occurrence=0/1 must address them independently - without
+    # it, writing the second value would leave the first bold run's original text
+    # ("500") dangling next to the new value, producing duplicated garbage instead
+    # of a clean replacement.
+    doc = load()
+    n0 = set_field_value(doc, 'Pit Refuge Space (Area):  ', '500', section='6.\tRefuge Spaces (Lift Pit)',
+                          value_occurrence=0)
+    n1 = set_field_value(doc, 'Pit Refuge Space (Area):  ', '700', section='6.\tRefuge Spaces (Lift Pit)',
+                          value_occurrence=1)
+    assert n0 == 1
+    assert n1 == 1
+    # The double-space anchor ("Area):  ", not "Area): ") uniquely matches the data line -
+    # the three "(Requirement)" reference lines above it use a single space instead.
+    para_text = [p.text for p in doc.paragraphs if 'Pit Refuge Space (Area):  ' in p.text][0]
+    assert para_text.endswith('Pit Refuge Space (Area):  500 (m) X  700  (m)')
+
+
 def test_set_field_value_all_pages_updates_every_repeated_header():
     doc = load()
     n = set_field_value_all_pages(doc, 'Project No', 'T999')

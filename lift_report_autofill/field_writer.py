@@ -47,7 +47,7 @@ def build_section_map(document):
     return sections
 
 
-def _find_bold_span(paragraph, anchor, sep, occurrence_index=0):
+def _find_bold_span(paragraph, anchor, sep, occurrence_index=0, value_occurrence=0):
     """Locate the run indices making up the bold value that follows the
     occurrence_index-th match of `anchor` (separated by `sep`) in
     `paragraph`. Returns a `(value_indices, prefix)` tuple, or `(None, '')`
@@ -65,7 +65,18 @@ def _find_bold_span(paragraph, anchor, sep, occurrence_index=0):
     just its tail via python-docx's Run API without splitting the
     underlying XML element), the caller must re-prepend `prefix` onto the
     new value before writing it back, or that leading separator/whitespace
-    text is silently lost.
+    text is silently lost. For value_occurrence > 0 prefix is always '' -
+    skipping forward past a prior span always lands exactly on a run
+    boundary, never mid-run.
+
+    `value_occurrence` addresses a field whose anchor is followed by more
+    than one independently-fillable bold span - e.g. "Area:  500 (m) X  700
+    (m)" packs two bold numbers after a single "Area:" anchor with no anchor
+    text of its own separating them (and the digits vary per report, so a
+    second fixed-text anchor can't reliably target "700" either).
+    value_occurrence=0 (the default) is the first such span; 1 skips over
+    the first span and its trailing non-bold separator text to reach the
+    second, and so on.
     """
     runs = paragraph.runs
     offsets = []
@@ -95,38 +106,65 @@ def _find_bold_span(paragraph, anchor, sep, occurrence_index=0):
                 return i
         return 0
 
-    i = run_at(value_start)
-    value_indices = []
-    while i < len(runs):
-        r = runs[i]
-        # A run containing an embedded newline (a soft line-break within the
-        # same paragraph, e.g. multiple stacked "label = value" lines) always
-        # marks a hard boundary - even if it happens to be bold - because it
-        # belongs to the next line, not this value.
-        if '\n' in r.text:
+    def collect_span(i):
+        """Collect the contiguous bold run span starting at (or after
+        skipping leading non-bold whitespace from) run index i. Returns
+        (value_indices, next_i); value_indices is None if no bold span
+        starts there."""
+        value_indices = []
+        while i < len(runs):
+            r = runs[i]
+            # A run containing an embedded newline (a soft line-break within
+            # the same paragraph, e.g. multiple stacked "label = value"
+            # lines) always marks a hard boundary - even if it happens to be
+            # bold - because it belongs to the next line, not this value.
+            if '\n' in r.text:
+                break
+            if r.font.bold:
+                # A bold run that is itself pure whitespace (e.g. a bold
+                # space between two bold words) is still part of the value -
+                # only a non-bold run ends the value span.
+                value_indices.append(i)
+                i += 1
+                continue
+            if r.text.strip() == '' and not value_indices:
+                # Leading non-bold whitespace before the value has started
+                # yet: skip over it (e.g. stray whitespace left over from
+                # run splitting), it isn't part of the label or the value.
+                i += 1
+                continue
             break
-        if r.font.bold:
-            # A bold run that is itself pure whitespace (e.g. a bold space
-            # between two bold words) is still part of the value - only a
-            # non-bold run ends the value span.
-            value_indices.append(i)
+        if not value_indices:
+            return None, i
+        return value_indices, i
+
+    i = run_at(value_start)
+    for _ in range(value_occurrence):
+        skipped, i = collect_span(i)
+        if skipped is None:
+            return None, ''
+        # Skip the separator text between this span and the next (e.g. " (m)
+        # X  ") to reach the start of real bold content. This must skip past
+        # non-bold runs AND any bold run that is itself pure whitespace (Word
+        # sometimes merges a separator's trailing space into the same bold
+        # run as the value that follows it, e.g. "X" + bold-' ' + bold-'700')
+        # - such a run is incidental spacing around the boundary between two
+        # values, not part of either one, and collect_span would otherwise
+        # swallow it into the next span and lose it when that span's first
+        # run gets overwritten.
+        while i < len(runs) and '\n' not in runs[i].text and not (runs[i].font.bold and runs[i].text.strip() != ''):
             i += 1
-            continue
-        if r.text.strip() == '' and not value_indices:
-            # Leading non-bold whitespace before the value has started yet:
-            # skip over it (e.g. stray whitespace left over from run
-            # splitting), it isn't part of the label or the value.
-            i += 1
-            continue
-        break
-    if not value_indices:
+
+    value_indices, _ = collect_span(i)
+    if value_indices is None:
         return None, ''
     # If value_start fell exactly on the first span run's boundary (the
     # common case), prefix is ''. If it fell mid-run (see docstring), prefix
     # is the leading slice of that run's original text that isn't really
-    # part of the value - the caller must not lose it.
+    # part of the value - the caller must not lose it. Only applies when
+    # value_occurrence is 0: later spans always start on a run boundary.
     first_idx = value_indices[0]
-    prefix = full_text[offsets[first_idx]:value_start]
+    prefix = full_text[offsets[first_idx]:value_start] if value_occurrence == 0 else ''
     return value_indices, prefix
 
 
@@ -155,10 +193,13 @@ def _apply_span(paragraph, span, new_value, prefix=''):
             runs[idx].text = ''
 
 
-def set_field_value(document, anchor, new_value, section, sep=DEFAULT_SEP, occurrence_index=0):
+def set_field_value(document, anchor, new_value, section, sep=DEFAULT_SEP, occurrence_index=0,
+                     value_occurrence=0):
     """Find the occurrence_index-th match of `anchor` within `section`'s
     paragraphs that has a following bold value span, replace it with
-    `new_value`, and return the number of paragraphs changed (0 or 1)."""
+    `new_value`, and return the number of paragraphs changed (0 or 1).
+    `value_occurrence` selects which of that anchor's (possibly several)
+    bold spans to target - see `_find_bold_span`."""
     sections = build_section_map(document)
     if section not in sections:
         raise KeyError(f"Unknown section {section!r}. Known: {list(sections)}")
@@ -166,7 +207,7 @@ def set_field_value(document, anchor, new_value, section, sep=DEFAULT_SEP, occur
     for obj in sections[section]:
         if not isinstance(obj, Paragraph):
             continue
-        span, prefix = _find_bold_span(obj, anchor, sep, occurrence_index)
+        span, prefix = _find_bold_span(obj, anchor, sep, occurrence_index, value_occurrence)
         if span is None:
             continue
         _apply_span(obj, span, new_value, prefix)

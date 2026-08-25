@@ -44,13 +44,19 @@ def build_prompt(fields):
         "",
     ]
     for field in fields:
-        desc = f"- {field['key']}: label \"{field['anchor']}\""
+        # extract_label overrides what's shown to the vision model as this field's printed
+        # label, for the rare field whose base-.docx anchor (used to locate/write the value)
+        # doesn't literally appear on the handwritten source page under that exact wording.
+        label = field.get('extract_label', field['anchor'])
+        desc = f"- {field['key']}: label \"{label}\""
         if field['type'] == 'choice':
             desc += f", one of {field['choices']} (whichever is circled)"
         elif field['type'] == 'yesno':
             desc += ", Yes or No (whichever is circled)"
         if field.get('unit'):
             desc += f", unit is {field['unit']}, return the number only"
+        if field.get('hint'):
+            desc += f". Note: {field['hint']}"
         lines.append(desc)
     return "\n".join(lines)
 
@@ -68,7 +74,7 @@ def extract_fields(image, fields, model='qwen2.5vl:7b'):
     try:
         response = ollama.chat(model=model, messages=[
             {'role': 'user', 'content': prompt, 'images': [buf.getvalue()]}
-        ])
+        ], options={'num_ctx': 8192})
     except Exception as exc:
         raise RuntimeError(
             f"Could not reach Ollama or model {model!r} isn't available. "
