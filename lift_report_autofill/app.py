@@ -79,15 +79,24 @@ class App(tk.Tk):
             self.source_path = path
             self.status.config(text=f"Source: {path}")
 
+    @staticmethod
+    def _make_entry(parent, value='', width=40, **pack_kwargs):
+        """Create a tk.Entry bound to a StringVar, pink-highlighted while blank and
+        turning white as soon as it has a value (from extraction or the user typing)
+        - the visual "needs review" flag every extracted field uses. Returns the
+        StringVar; the caller adds it to whichever tracking dict is appropriate
+        (self.entries, self.counterweight_entries, self.table_entries)."""
+        var = tk.StringVar(value=value)
+        entry = tk.Entry(parent, textvariable=var, width=width, bg='#ffe0e0' if not value else 'white')
+        entry.pack(side='left', **pack_kwargs)
+        var.trace_add('write', lambda *_, e=entry, v=var: e.config(bg='white' if v.get() else '#ffe0e0'))
+        return var
+
     def _add_field_row(self, field, value):
         row = tk.Frame(self.form)
         row.pack(fill='x', pady=2)
         tk.Label(row, text=field['key'], width=32, anchor='w').pack(side='left')
-        var = tk.StringVar(value=value)
-        entry = tk.Entry(row, textvariable=var, width=40, bg='#ffe0e0' if not value else 'white')
-        entry.pack(side='left')
-        var.trace_add('write', lambda *_, e=entry, v=var: e.config(bg='white' if v.get() else '#ffe0e0'))
-        self.entries[field['key']] = var
+        self.entries[field['key']] = self._make_entry(row, value, width=40)
 
     def _extract_page(self, page_index, fields, label):
         self.status.config(text=f"Reading {label} with local vision model (this may take a while)...")
