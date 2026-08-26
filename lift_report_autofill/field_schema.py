@@ -95,24 +95,36 @@ SECTION_1_SPECIFICATION = [
     # found, fall back to writing everything from the separator to the end of
     # the line regardless of bold formatting.
     #
-    # Separately, this is also a READ-side (extraction) problem, confirmed
-    # against the real source PDF (T890 L1.pdf, page 1): there is no "Machine
-    # Type" text anywhere on the handwritten page. The value is a code
-    # scrawled with no label of its own directly above the printed "Motor
-    # Model" line, combined with the separately-labeled "Motor S/N" value
-    # (e.g. code "TMLGL06B3" above "Motor Model", "Motor S/N: 260300240" ->
-    # combined "TMLGL06B3 (S/N:260300240)"). Without the hint below, the
-    # vision model has no anchor text to find at all and guesses a
-    # plausible-shaped but fabricated value instead of reading the actual
-    # unlabeled code.
+    # Separately, this is also a READ-side (extraction) problem: there is no
+    # "Machine Type" text anywhere on the handwritten page, and where the
+    # actual code lives varies BY DOCUMENT even though every document shares
+    # the same printed form template - confirmed two different real layouts:
+    # (1) tests/fixtures/T890 L1.pdf (page 1): a code with no label of its
+    # own is scrawled directly above the printed "Motor Model" line, and
+    # "Motor Model:" itself holds a different, unrelated value (e.g. code
+    # "TMLGL06B3" above "Motor Model", where "Motor Model: TAPL-ECK-03730PWE"
+    # is a separate real field) - combined with "Motor S/N" as
+    # "TMLGL06B3 (S/N:260300240)". (2) a real job's source PDF where the
+    # answer is instead written directly ON the "Motor Model:" line, with no
+    # separate unlabeled scrawl above it at all (e.g. "Motor Model:
+    # GETM3.2DS-100/1050", combined with "Motor S/N" as
+    # "GETM3.2DS-100/1050 (S/N:202601150183)"). An earlier version of this
+    # hint only described case (1), which sent the model hunting for a
+    # nonexistent unlabeled scrawl on a case-(2) document and produced a
+    # fabricated value instead of just reading "Motor Model:"'s own text.
+    # The hint below checks case (2) first since it's the simpler/more
+    # direct read, falling back to case (1) only if "Motor Model:" itself
+    # looks unrelated.
     {'key': 'machine_type', 'anchor': 'Machine Type', 'section': SEC1, 'type': 'text',
      'full_line_fallback': True,
-     'hint': 'There is no "Machine Type" label on this page. The value combines two '
-             'things: a short handwritten code with NO label of its own, written directly '
-             'above the printed "Motor Model" line, plus the "Motor S/N" value read from '
-             'its own labeled field. Return them combined as "CODE (S/N:serial)", e.g. '
-             '"TMLGL06B3 (S/N:260300240)". If you cannot find the unlabeled code above '
-             '"Motor Model", leave this blank rather than guessing.'},
+     'hint': 'There is no "Machine Type" label on this page. First check the value written '
+             'directly on the "Motor Model:" line - if it looks like a machine/model '
+             'designation, use it. Only if "Motor Model:" clearly holds a different, '
+             'unrelated value, look instead for a short code with NO label of its own '
+             'written near/above the "Motor Model:" line, and use that instead. Either way, '
+             'combine whichever code you find with the separately-labeled "Motor S/N" value '
+             'as "CODE (S/N:serial)", e.g. "GETM3.2DS-100/1050 (S/N:202601150183)". If '
+             'neither part is clear, leave this blank rather than guessing.'},
     {'key': 'operation', 'anchor': 'Operation', 'section': SEC1, 'type': 'choice',
      'choices': ['1 Car', '2 Car', 'Group']},
     {'key': 'speed', 'anchor': 'Speed', 'section': SEC1, 'type': 'number', 'unit': 'm/min'},
