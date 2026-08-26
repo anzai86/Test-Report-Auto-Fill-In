@@ -39,7 +39,11 @@ def build_prompt(fields):
     lines = [
         "You are reading a handwritten lift testing report page. For each field below, "
         "read the handwritten value (a written-in number/text, or the option that is circled "
-        "among several printed choices). If a field is blank or illegible, use an empty string. "
+        "among several printed choices). If a field is blank, illegible, or you are not "
+        "confident you have correctly identified the value, use an empty string instead of "
+        "guessing - a wrong-looking value is worse than a blank one, since a technician "
+        "reviews every field before it is used and a blank is easy to spot while a plausible "
+        "but wrong answer is not. Never invent a value that isn't actually visible on the page. "
         "Respond with ONLY a JSON object mapping each field's key to its value.",
         "",
     ]

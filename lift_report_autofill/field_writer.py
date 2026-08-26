@@ -47,6 +47,26 @@ def build_section_map(document):
     return sections
 
 
+def _match_anchor_sep(full_text, anchor, sep, occurrence_index):
+    """Find the occurrence_index-th match of `anchor` followed by `sep` in
+    `full_text`, and return the character offset right after the separator
+    (i.e. where the value starts), or None if no such match exists.
+
+    The separator does not always sit immediately against the anchor - e.g.
+    "Br → E-- >" has an arrow glyph and label text between the anchor
+    ("Br") and the literal ">" separator. Search forward for it rather than
+    requiring an exact match right at the anchor's end.
+    """
+    matches = list(re.finditer(re.escape(anchor), full_text))
+    if occurrence_index >= len(matches):
+        return None
+    m = matches[occurrence_index]
+    sep_m = re.search(sep, full_text[m.end():])
+    if sep_m is None:
+        return None
+    return m.end() + sep_m.end()
+
+
 def _find_bold_span(paragraph, anchor, sep, occurrence_index=0, value_occurrence=0):
     """Locate the run indices making up the bold value that follows the
     occurrence_index-th match of `anchor` (separated by `sep`) in
@@ -86,19 +106,9 @@ def _find_bold_span(paragraph, anchor, sep, occurrence_index=0, value_occurrence
         pos += len(r.text)
     full_text = paragraph.text
 
-    matches = list(re.finditer(re.escape(anchor), full_text))
-    if occurrence_index >= len(matches):
+    value_start = _match_anchor_sep(full_text, anchor, sep, occurrence_index)
+    if value_start is None:
         return None, ''
-    m = matches[occurrence_index]
-
-    # The separator does not always sit immediately against the anchor - e.g.
-    # "Br  E-- >" has an arrow glyph and label text between the anchor
-    # ("Br") and the literal ">" separator. Search forward for it rather than
-    # requiring an exact match right at the anchor's end.
-    sep_m = re.search(sep, full_text[m.end():])
-    if sep_m is None:
-        return None, ''
-    value_start = m.end() + sep_m.end()
 
     def run_at(charpos):
         for i in range(len(runs) - 1, -1, -1):
@@ -168,6 +178,55 @@ def _find_bold_span(paragraph, anchor, sep, occurrence_index=0, value_occurrence
     return value_indices, prefix
 
 
+def _find_full_line_span(paragraph, anchor, sep, occurrence_index=0):
+    """Like `_find_bold_span`, but ignores bold formatting entirely: every
+    run from the separator to the end of the paragraph (or an embedded
+    newline, same hard boundary `_find_bold_span` respects) is taken as the
+    value. Returns the same `(value_indices, prefix)` shape, or `(None, '')`.
+
+    This is an opt-in fallback (see 'full_line_fallback' in field_schema.py)
+    for a field whose base-document value is not actually bold - a real,
+    recurring one-off formatting slip (e.g. machine_type's "TMLGL06B3
+    (S/N:260300240)", where only the "(S/N:...)" parenthetical was bolded)
+    that otherwise makes `_find_bold_span` report no fillable value at all
+    and silently leaves the base document's stale text in place. Only safe
+    to use for a field that is the last thing on its paragraph line - taking
+    "everything to the end of the paragraph" would otherwise swallow
+    unrelated label/value text belonging to a sibling field packed onto the
+    same line.
+    """
+    runs = paragraph.runs
+    offsets = []
+    pos = 0
+    for r in runs:
+        offsets.append(pos)
+        pos += len(r.text)
+    full_text = paragraph.text
+
+    value_start = _match_anchor_sep(full_text, anchor, sep, occurrence_index)
+    if value_start is None:
+        return None, ''
+
+    def run_at(charpos):
+        for i in range(len(runs) - 1, -1, -1):
+            if offsets[i] <= charpos:
+                return i
+        return 0
+
+    value_indices = []
+    i = run_at(value_start)
+    while i < len(runs):
+        if '\n' in runs[i].text:
+            break
+        value_indices.append(i)
+        i += 1
+    if not value_indices:
+        return None, ''
+    first_idx = value_indices[0]
+    prefix = full_text[offsets[first_idx]:value_start]
+    return value_indices, prefix
+
+
 def _apply_span(paragraph, span, new_value, prefix=''):
     """Replace the first run in `span` with `prefix + new_value` and clear
     the rest. `prefix` (see `_find_bold_span`) is any leading text that
@@ -194,12 +253,16 @@ def _apply_span(paragraph, span, new_value, prefix=''):
 
 
 def set_field_value(document, anchor, new_value, section, sep=DEFAULT_SEP, occurrence_index=0,
-                     value_occurrence=0):
+                     value_occurrence=0, full_line_fallback=False):
     """Find the occurrence_index-th match of `anchor` within `section`'s
     paragraphs that has a following bold value span, replace it with
     `new_value`, and return the number of paragraphs changed (0 or 1).
     `value_occurrence` selects which of that anchor's (possibly several)
-    bold spans to target - see `_find_bold_span`."""
+    bold spans to target - see `_find_bold_span`.
+
+    `full_line_fallback`, when True and no bold span is found, retries with
+    `_find_full_line_span` - see that function's docstring for when this is
+    safe to enable for a field."""
     sections = build_section_map(document)
     if section not in sections:
         raise KeyError(f"Unknown section {section!r}. Known: {list(sections)}")
@@ -208,6 +271,8 @@ def set_field_value(document, anchor, new_value, section, sep=DEFAULT_SEP, occur
         if not isinstance(obj, Paragraph):
             continue
         span, prefix = _find_bold_span(obj, anchor, sep, occurrence_index, value_occurrence)
+        if span is None and full_line_fallback:
+            span, prefix = _find_full_line_span(obj, anchor, sep, occurrence_index)
         if span is None:
             continue
         _apply_span(obj, span, new_value, prefix)

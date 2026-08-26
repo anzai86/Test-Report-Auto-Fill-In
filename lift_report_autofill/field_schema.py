@@ -20,6 +20,13 @@ Each field dict has keys:
                           never concatenated into a written value - the
                           template already carries units as fixed
                           non-bold text baked in next to the bold value.
+    full_line_fallback  bool  - when True, field_writer.set_field_value falls
+                          back to writing the rest of the paragraph line
+                          (ignoring bold formatting) if the normal bold-span
+                          match fails; defaults to False. See
+                          field_writer._find_full_line_span's docstring -
+                          only safe for a field that is the last thing on its
+                          paragraph line.
 """
 from lift_report_autofill.field_writer import DEFAULT_SEP
 
@@ -71,21 +78,41 @@ SECTION_1_SPECIFICATION = [
     # text - but "Capacity " is still used since it's unambiguous either way
     # and no longer worth revisiting.)
     {'key': 'capacity', 'anchor': 'Capacity ', 'section': SEC1, 'type': 'number', 'unit': 'kg'},
-    # KNOWN LIMITATION (see tests/test_field_schema.py
+    # KNOWN ISSUE, now worked around (see tests/test_field_schema.py
     # test_machine_type_value_is_not_bold_in_this_sample and task-3-report.md):
-    # in tests/fixtures/T890 L1.docx, paragraph 7's value for this field -
+    # in real base documents (confirmed across multiple, not just
+    # tests/fixtures/T890 L1.docx), this field's value - e.g.
     # "TMLGL06B3 (S/N:260300240)" - is split across runs where only the
-    # "(S/N:260300240)" portion carries <w:b/>; "TMLGL06B3" itself has no
-    # bold run (confirmed via raw run XML). set_field_value requires the run
-    # immediately after the separator to be bold, so it cannot locate/replace
-    # this field's value in THIS specific filled sample (0 matches) even
-    # though the anchor and section below are correct and unambiguous - this
-    # looks like a one-off data-entry mistake in the sample (every sibling
-    # value in the document is fully bold) rather than a real anchor/sep
-    # problem, so no anchor/sep tweak fixes it. Left as-is (not patched into
-    # the shared fixture) pending a decision from a later task on whether to
-    # special-case this field's writer or correct the fixture.
-    {'key': 'machine_type', 'anchor': 'Machine Type', 'section': SEC1, 'type': 'text'},
+    # trailing "(S/N:...)" parenthetical carries <w:b/>; the machine-type code
+    # itself has no bold run. set_field_value's normal bold-span match
+    # therefore finds nothing right after the separator and silently leaves
+    # whatever value the base document already had in place - not a one-off
+    # fixture mistake, it recurs across real base documents technicians
+    # actually use (each report is built from a prior filled report as the
+    # "template", so this field's formatting slip travels forward). Machine
+    # Type is the last field on its paragraph line (nothing else follows it
+    # via tab), so full_line_fallback=True is safe here: when no bold span is
+    # found, fall back to writing everything from the separator to the end of
+    # the line regardless of bold formatting.
+    #
+    # Separately, this is also a READ-side (extraction) problem, confirmed
+    # against the real source PDF (T890 L1.pdf, page 1): there is no "Machine
+    # Type" text anywhere on the handwritten page. The value is a code
+    # scrawled with no label of its own directly above the printed "Motor
+    # Model" line, combined with the separately-labeled "Motor S/N" value
+    # (e.g. code "TMLGL06B3" above "Motor Model", "Motor S/N: 260300240" ->
+    # combined "TMLGL06B3 (S/N:260300240)"). Without the hint below, the
+    # vision model has no anchor text to find at all and guesses a
+    # plausible-shaped but fabricated value instead of reading the actual
+    # unlabeled code.
+    {'key': 'machine_type', 'anchor': 'Machine Type', 'section': SEC1, 'type': 'text',
+     'full_line_fallback': True,
+     'hint': 'There is no "Machine Type" label on this page. The value combines two '
+             'things: a short handwritten code with NO label of its own, written directly '
+             'above the printed "Motor Model" line, plus the "Motor S/N" value read from '
+             'its own labeled field. Return them combined as "CODE (S/N:serial)", e.g. '
+             '"TMLGL06B3 (S/N:260300240)". If you cannot find the unlabeled code above '
+             '"Motor Model", leave this blank rather than guessing.'},
     {'key': 'operation', 'anchor': 'Operation', 'section': SEC1, 'type': 'choice',
      'choices': ['1 Car', '2 Car', 'Group']},
     {'key': 'speed', 'anchor': 'Speed', 'section': SEC1, 'type': 'number', 'unit': 'm/min'},
@@ -120,11 +147,15 @@ SECTION_1_SPECIFICATION = [
     {'key': 'car_guide_rail', 'anchor': 'Car Guide Rail', 'section': SEC1, 'type': 'text',
      'hint': 'The printed text "5/8/13/18/24/30/37 kg/m" next to this label is '
              'pre-printed reference text, NOT the answer - ignore it. The actual '
-             'value is a handwritten rail type code (e.g. "T89-1/B") written near it.'},
+             'value is a short handwritten alphanumeric rail type code written near '
+             'it - read exactly what is handwritten on THIS page; do not reuse a '
+             'value from any other field or example.'},
     {'key': 'cwt_guide_rail', 'anchor': 'Cwt. Guide Rail', 'section': SEC1, 'type': 'text',
      'hint': 'The printed text "5/8/13/18/24/30/37 kg/m" next to this label is '
              'pre-printed reference text, NOT the answer - ignore it. The actual '
-             'value is a handwritten rail type code (e.g. "T89-1/B") written near it.'},
+             'value is a short handwritten alphanumeric rail type code written near '
+             'it - read exactly what is handwritten on THIS page; do not reuse a '
+             'value from any other field or example.'},
     {'key': 'door_type', 'anchor': 'DoorType', 'section': SEC1, 'type': 'choice',
      'choices': ['CO', '2SL', '2SR', '2CO', '3SL', '3SR', '2U']},
     {'key': 'door_operating_system', 'anchor': 'Door Operating System', 'section': SEC1, 'type': 'text'},
@@ -237,7 +268,21 @@ SECTION_4_CLEARANCE = [
     # bold value. This follows the same pattern as safety_gear_result in Section 3.
     {'key': 'car_buffer_height', 'anchor': 'Car Buffer Height: (Measure from Pit Floor to Top of Compressed Buffer)',
      'section': SEC4, 'type': 'number', 'unit': 'mm'},
-    {'key': 'cwt_screen', 'anchor': 'Cwt Screen', 'section': SEC4, 'type': 'number', 'unit': 'mm'},
+    # cwt_screen requires a compound anchor for two reasons: (1) the bare anchor
+    # 'Cwt Screen' is a literal substring of the unrelated 'Cwt to Cwt Screen' field's
+    # anchor a few paragraphs earlier (paragraph 37, "...Cwt to Cwt Screen\t\t: 30 mm"),
+    # so the bare anchor false-matches there and silently overwrites that field's already
+    # -correct value instead of erroring; (2) even scoped to its own paragraph 41, the
+    # real text is "Cwt Screen (Measure from Lowest Point of Counterweight Screen Min 2m)
+    # : 2000 mm" - the parenthetical spec sits between the label and the value (same
+    # pattern already fixed for its neighbors car_buffer_height and
+    # pit_to_cwt_screen_bottom on this line), so the separator can't reach the bold value
+    # without it. Including the full parenthetical in the anchor fixes both at once: it
+    # only occurs in paragraph 41, and it lets the separator search start past the
+    # description text.
+    {'key': 'cwt_screen',
+     'anchor': 'Cwt Screen (Measure from Lowest Point of Counterweight Screen Min 2m)',
+     'section': SEC4, 'type': 'number', 'unit': 'mm'},
     # pit_to_cwt_screen_bottom requires a compound anchor including the parenthetical
     # specification. In the real fixture (paragraph 41, Section 4), the field appears as
     # "Pit to Cwt Screen Bottom (Min 300mm): 300 mm". Using just "Pit to Cwt Screen
@@ -348,7 +393,20 @@ SECTION_7_BRAKE_ROPE_SLIP = [
     # unlike the two fields above, no compound anchor is needed here because
     # the separator immediately follows the anchor (only whitespace/tabs
     # between them, no parenthetical qualifier).
-    {'key': 'brake_slip_150', 'anchor': 'Brake Slip At 150% Load', 'section': SEC7, 'type': 'text'},
+    # This is the same "circle one of Yes/No/NA" trap already documented and
+    # fixed for pawl_devices above: the printed choices are Yes/No/NA followed
+    # by fixed printed text "(Cargo Lift Only) (Static)". As a plain 'text'
+    # field the extraction prompt never told the vision model to look for a
+    # circled selection here, so it had no reason to notice "NA" was circled
+    # and defaulted to guessing "Yes". Can't just switch this to type='choice'
+    # like pawl_devices, though - the actual written value combines the
+    # circled word with the fixed trailing text into one composite string
+    # (the same pattern as car_buffer_stroke/safety_gear_result), so the hint
+    # spells out both what to look for and the combined format to return.
+    {'key': 'brake_slip_150', 'anchor': 'Brake Slip At 150% Load', 'section': SEC7, 'type': 'text',
+     'hint': 'The printed choices here are Yes / No / NA, followed by fixed printed text '
+             '"(Cargo Lift Only) (Static)". Read which of Yes/No/NA is circled and return it '
+             'combined with that fixed text, e.g. "NA (Cargo Lift Only) (Static)".'},
     # rope_slip_125/150 sit together in a single paragraph, joined by an
     # embedded newline: ' Rope Slip At 125% (Static)\t: No\n Rope Slip At
     # 150% (Static)\t: NA'. As with brake_slip_100/125 above, the bare
@@ -385,6 +443,7 @@ for _field in HEADER_FIELDS + PREAMBLE_FIELDS + SECTION_1_SPECIFICATION + SECTIO
     _field.setdefault('occurrence_index', 0)
     _field.setdefault('choices', None)
     _field.setdefault('unit', None)
+    _field.setdefault('full_line_fallback', False)
 
 ALL_FIELDS = HEADER_FIELDS + PREAMBLE_FIELDS + SECTION_1_SPECIFICATION + SECTION_2_MEGGAR + SECTION_3_GOVERNOR + SECTION_4_CLEARANCE + SECTION_5_REFUGE_CAR_TOP + SECTION_6_REFUGE_PIT + SECTION_7_BRAKE_ROPE_SLIP + SECTION_8_LEVELLING
 
@@ -438,6 +497,7 @@ for _field in SECTION_10_LOAD_TEST_EXTRA:
     _field.setdefault('occurrence_index', 0)
     _field.setdefault('choices', None)
     _field.setdefault('unit', None)
+    _field.setdefault('full_line_fallback', False)
 
 # The Load Test table (doc.tables[10]) is a real docx table - the only one in
 # this document, everything else is paragraphs styled with tabs - verified

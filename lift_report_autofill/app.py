@@ -287,7 +287,8 @@ class App(tk.Tk):
                     n = set_field_value(doc, field['anchor'], value, section=field['section'],
                                          sep=field.get('sep', r'\.?\s*:?\s*'),
                                          occurrence_index=field.get('occurrence_index', 0),
-                                         value_occurrence=field.get('value_occurrence', 0))
+                                         value_occurrence=field.get('value_occurrence', 0),
+                                         full_line_fallback=field.get('full_line_fallback', False))
                     if n == 0:
                         not_written.append(field['key'])
 

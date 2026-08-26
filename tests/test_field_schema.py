@@ -24,38 +24,30 @@ def test_every_preamble_field_locates_exactly_one_occurrence():
         assert n == 1, f"{field['key']} matched {n} times, expected 1"
 
 
-# 'machine_type' is excluded here - see the KNOWN LIMITATION comment on its
-# entry in field_schema.py and test_machine_type_value_is_not_bold_in_this_sample
-# below: its value in tests/fixtures/T890 L1.docx is not fully bold, which is
-# a data-entry defect in this one sample (not an anchor/sep/section mistake),
-# so it cannot satisfy the "exactly 1 match" contract that every other
-# Section 1 field genuinely does satisfy.
-_RESOLVABLE_SECTION_1_FIELDS = [f for f in SECTION_1_SPECIFICATION if f['key'] != 'machine_type']
-
-
 def test_every_section_1_field_locates_at_least_one_occurrence():
     doc = docx.Document(FIXTURE)
-    for field in _RESOLVABLE_SECTION_1_FIELDS:
+    for field in SECTION_1_SPECIFICATION:
         n = set_field_value(
             doc, field['anchor'], 'X-TEST-VALUE',
             section=field['section'], sep=field.get('sep', r'\.?\s*:?\s*'),
             occurrence_index=field.get('occurrence_index', 0),
+            full_line_fallback=field.get('full_line_fallback', False),
         )
         assert n == 1, f"{field['key']} (anchor={field['anchor']!r}) matched {n} times, expected 1"
 
 
-def test_machine_type_value_is_not_bold_in_this_sample():
+def test_machine_type_value_is_not_bold_without_fallback():
     # Documents a real, verified defect in tests/fixtures/T890 L1.docx
     # (paragraph 7): the "Machine Type" field's value "TMLGL06B3
     # (S/N:260300240)" has bold formatting only on the "(S/N:260300240)"
     # portion - "TMLGL06B3" itself has no <w:b/> on its runs, unlike every
-    # other value in the document. set_field_value requires the run
-    # immediately following the separator to be bold, so it reports 0
-    # matches here through no fault of the anchor/section/sep - this test
-    # pins down that known, current behavior so a future fix (either a
-    # fixture correction or a dedicated writer for this field) has a
-    # regression guard to update deliberately, instead of this silently
-    # starting to fail (or silently starting to pass and going unnoticed).
+    # other value in the document. Without full_line_fallback, set_field_value
+    # requires the run immediately following the separator to be bold, so it
+    # reports 0 matches here through no fault of the anchor/section/sep - this
+    # pins down that the plain bold-span match genuinely can't resolve this
+    # field on its own, which is why full_line_fallback=True is needed (see
+    # test_machine_type_full_line_fallback_locates_and_writes_it below and
+    # the field's entry in field_schema.py).
     doc = docx.Document(FIXTURE)
     field = next(f for f in SECTION_1_SPECIFICATION if f['key'] == 'machine_type')
     n = set_field_value(
@@ -64,6 +56,22 @@ def test_machine_type_value_is_not_bold_in_this_sample():
         occurrence_index=field.get('occurrence_index', 0),
     )
     assert n == 0
+
+
+def test_machine_type_full_line_fallback_locates_and_writes_it():
+    doc = docx.Document(FIXTURE)
+    field = next(f for f in SECTION_1_SPECIFICATION if f['key'] == 'machine_type')
+    assert field['full_line_fallback'] is True
+    n = set_field_value(
+        doc, field['anchor'], 'GETM3.2DS-100/1050 (S/N:202601150183)',
+        section=field['section'], sep=field.get('sep', r'\.?\s*:?\s*'),
+        occurrence_index=field.get('occurrence_index', 0),
+        full_line_fallback=field['full_line_fallback'],
+    )
+    assert n == 1
+    paragraph = next(p for p in doc.paragraphs if 'Machine Type' in p.text)
+    assert 'GETM3.2DS-100/1050 (S/N:202601150183)' in paragraph.text
+    assert 'TMLGL06B3' not in paragraph.text
 
 
 def test_every_section_2_field_locates_at_least_one_occurrence():
