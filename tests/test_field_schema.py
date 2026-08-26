@@ -206,3 +206,29 @@ def test_posture_signage_is_independently_addressable_per_section():
     set_field_value(doc, pit_field['anchor'], 'PIT-VALUE', section=pit_field['section'], sep=pit_field['sep'])
     assert any('CAR-TOP-VALUE' in p.text for p in doc.paragraphs)
     assert any('PIT-VALUE' in p.text for p in doc.paragraphs)
+
+
+from lift_report_autofill.field_schema import COUNTERWEIGHT_EXTRACT_FIELDS, LOAD_TEST_TABLE_EXTRACT_FIELDS
+
+
+def test_counterweight_extract_fields_has_four_expected_keys():
+    keys = [f['key'] for f in COUNTERWEIGHT_EXTRACT_FIELDS]
+    assert keys == ['cwt_weight1', 'cwt_count1', 'cwt_weight2', 'cwt_count2']
+    for field in COUNTERWEIGHT_EXTRACT_FIELDS:
+        assert field['type'] == 'number'
+        assert field['hint']  # every field must explain the shared formula shape
+
+
+def test_load_test_table_extract_fields_has_twenty_expected_keys():
+    expected = {
+        f'load_test_{load}_{col}'
+        for load in (0, 25, 50, 75, 100)
+        for col in ('up_current', 'up_voltage', 'down_current', 'down_voltage')
+    }
+    keys = {f['key'] for f in LOAD_TEST_TABLE_EXTRACT_FIELDS}
+    assert keys == expected
+    assert len(LOAD_TEST_TABLE_EXTRACT_FIELDS) == 20
+    for field in LOAD_TEST_TABLE_EXTRACT_FIELDS:
+        assert field['type'] == 'number'
+        assert field['unit'] in ('A', 'V')
+        assert '110' in field['hint']  # every field must tell the model to ignore the 110% row

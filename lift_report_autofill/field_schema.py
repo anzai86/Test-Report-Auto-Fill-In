@@ -534,6 +534,46 @@ PAGE_2_FIELDS = (
     SECTION_5_REFUGE_CAR_TOP + SECTION_6_REFUGE_PIT + SECTION_7_BRAKE_ROPE_SLIP
     + SECTION_8_LEVELLING + SECTION_10_LOAD_TEST_EXTRA
 )
-# Section 9 (Counterweight) has no label text to extract against (see Task 7) and the
-# Load Test table's 20 numeric cells (Section 10) aren't single anchor/value fields either -
-# both are handled by dedicated GUI inputs in app.py, not by the generic extraction loop.
+# Section 9 (Counterweight) has no label text to extract against and the Load Test
+# table's 20 numeric cells (Section 10) aren't single anchor/value fields either - both
+# are written via dedicated functions (set_counterweight, set_table_cell) rather than
+# the label-anchored SECTION_* field-dict mechanism. They ARE still auto-extracted,
+# though: COUNTERWEIGHT_EXTRACT_FIELDS and LOAD_TEST_TABLE_EXTRACT_FIELDS below feed
+# extractor.build_prompt/extract_fields exactly like every other field list, just via
+# their own dedicated app.py extraction calls instead of PAGE_1_FIELDS/PAGE_2_FIELDS,
+# and their own dedicated GUI population in run_extraction() instead of _add_field_row.
+# 'anchor' here is repurposed as a human-readable description shown to the vision model
+# (there's no real printed label text to search for), not a literal string match target.
+COUNTERWEIGHT_EXTRACT_FIELDS = [
+    {'key': 'cwt_weight1', 'anchor': 'Counterweight formula, first weight (kg)',
+     'type': 'number', 'unit': 'kg',
+     'hint': 'Section 9 COUNTERWEIGHT has one handwritten line shaped like '
+             '"W1 kg X C1 pcs + W2 kg X C2 pcs = Total kg". This is W1, the first weight.'},
+    {'key': 'cwt_count1', 'anchor': 'Counterweight formula, first piece count', 'type': 'number',
+     'hint': 'Section 9 COUNTERWEIGHT has one handwritten line shaped like '
+             '"W1 kg X C1 pcs + W2 kg X C2 pcs = Total kg". This is C1, the first piece count.'},
+    {'key': 'cwt_weight2', 'anchor': 'Counterweight formula, second weight (kg)',
+     'type': 'number', 'unit': 'kg',
+     'hint': 'Section 9 COUNTERWEIGHT has one handwritten line shaped like '
+             '"W1 kg X C1 pcs + W2 kg X C2 pcs = Total kg". This is W2, the second weight.'},
+    {'key': 'cwt_count2', 'anchor': 'Counterweight formula, second piece count', 'type': 'number',
+     'hint': 'Section 9 COUNTERWEIGHT has one handwritten line shaped like '
+             '"W1 kg X C1 pcs + W2 kg X C2 pcs = Total kg". This is C2, the second piece count.'},
+]
+
+_LOAD_TEST_EXTRACT_COLS = [
+    ('up_current', 'Current (A) under UP', 'A'),
+    ('up_voltage', 'Voltage (V) under UP', 'V'),
+    ('down_current', 'Current (A) under DOWN', 'A'),
+    ('down_voltage', 'Voltage (V) under DOWN', 'V'),
+]
+
+LOAD_TEST_TABLE_EXTRACT_FIELDS = [
+    {'key': f'load_test_{load}_{col}',
+     'anchor': f'Load Test table, row "{load}%", column "{col_label}"',
+     'type': 'number', 'unit': unit,
+     'hint': 'This is the "8. LOAD TEST" table on the source page. It has 6 rows including '
+             '110% - ignore that row entirely, there is no field to fill for it here.'}
+    for load in (0, 25, 50, 75, 100)
+    for col, col_label, unit in _LOAD_TEST_EXTRACT_COLS
+]

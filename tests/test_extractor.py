@@ -77,3 +77,21 @@ def test_extract_fields_raises_clear_error_when_braces_found_but_json_invalid(mo
     except RuntimeError as exc:
         assert 'valid JSON' in str(exc)
         assert malformed_content in str(exc)
+
+
+from lift_report_autofill.field_schema import COUNTERWEIGHT_EXTRACT_FIELDS, LOAD_TEST_TABLE_EXTRACT_FIELDS
+
+
+def test_build_prompt_lists_counterweight_extract_fields():
+    prompt = build_prompt(COUNTERWEIGHT_EXTRACT_FIELDS)
+    for field in COUNTERWEIGHT_EXTRACT_FIELDS:
+        assert field['key'] in prompt
+        assert field['hint'] in prompt
+    assert 'unit is kg' in prompt
+
+
+def test_build_prompt_lists_load_test_table_extract_fields_with_units():
+    prompt = build_prompt(LOAD_TEST_TABLE_EXTRACT_FIELDS)
+    for field in LOAD_TEST_TABLE_EXTRACT_FIELDS:
+        assert field['key'] in prompt
+        assert f"unit is {field['unit']}" in prompt
