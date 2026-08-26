@@ -129,3 +129,17 @@ def test_set_counterweight_fills_formula_and_computes_total():
     assert '15' in para_text
     assert '2' in para_text
     assert '1030' in para_text  # 25*40 + 15*2 = 1030
+
+
+def test_set_counterweight_handles_decimal_weights_without_float_noise():
+    # weight1/weight2 are commonly decimals in real reports (e.g. an 8.9 kg
+    # block alongside 48 kg ones) - 5.9 * 3 == 17.700000000000003 in raw
+    # float arithmetic, so this guards that the total is rounded for display.
+    doc = load()
+    n = set_counterweight(doc, weight1=48, count1=36, weight2=8.9, count2=3)
+    assert n == 1
+    para_text = [p.text for p in doc.paragraphs if 'kg X' in p.text and '=' in p.text][0]
+    assert '48' in para_text
+    assert '8.9' in para_text
+    assert '1754.7' in para_text  # 48*36 + 8.9*3 = 1754.7, not 1754.700000000000003
+    assert '000000' not in para_text

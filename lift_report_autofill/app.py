@@ -240,9 +240,14 @@ class App(tk.Tk):
         # half-written file has already been created.
         try:
             counterweight_raw = [self.counterweight_entries[key].get() for key in ('weight1', 'count1', 'weight2', 'count2')]
+            # weight1/weight2 are kg and are commonly decimals in real reports (e.g.
+            # "8.9 kg" alongside "48 kg" blocks) - parse them as floats. count1/count2
+            # are piece counts and are always whole numbers - parse them as ints.
             weights_and_counts = [
-                self._parse_int(f"Section 9 Counterweight '{key}'", raw)
-                for key, raw in zip(('weight1', 'count1', 'weight2', 'count2'), counterweight_raw)
+                self._parse_float("Section 9 Counterweight 'weight1'", counterweight_raw[0]),
+                self._parse_int("Section 9 Counterweight 'count1'", counterweight_raw[1]),
+                self._parse_float("Section 9 Counterweight 'weight2'", counterweight_raw[2]),
+                self._parse_int("Section 9 Counterweight 'count2'", counterweight_raw[3]),
             ]
             table_values = {}
             up_currents, down_currents = [], []

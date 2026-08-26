@@ -321,7 +321,12 @@ def set_counterweight(document, weight1, count1, weight2, count2):
     single-run group's original trailing whitespace is preserved by
     appending it to the new value before calling _apply_span.
     """
-    total = weight1 * count1 + weight2 * count2
+    # weight1/weight2 are commonly decimals in real reports (e.g. 8.9 kg blocks
+    # alongside 48 kg ones), so this arithmetic can accumulate float noise
+    # (5.9 * 3 == 17.700000000000003) - round to 2 decimal places before display.
+    # round() on an all-int input returns an int (e.g. round(1300, 2) == 1300),
+    # so this doesn't change str() output for the common whole-number case.
+    total = round(weight1 * count1 + weight2 * count2, 2)
     sections = build_section_map(document)
     target = sections['9.\tCOUNTERWEIGHT']
     for obj in target:
