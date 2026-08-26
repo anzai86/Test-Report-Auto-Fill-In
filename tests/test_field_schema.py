@@ -232,3 +232,28 @@ def test_load_test_table_extract_fields_has_twenty_expected_keys():
         assert field['type'] == 'number'
         assert field['unit'] in ('A', 'V')
         assert '110' in field['hint']  # every field must tell the model to ignore the 110% row
+
+
+def test_load_test_table_extract_fields_keys_match_app_gui_constants():
+    # Guards the seam between field_schema.py's extraction field keys and
+    # app.py's f'load_test_{load}_{col}' lookups in run_extraction() - if
+    # LOAD_TEST_LOADS/LOAD_TEST_COLUMNS in app.py were ever renamed
+    # independently, every extracted Load Test box would silently render
+    # blank (which the "blank over guess" design makes look like a normal
+    # unreadable-source outcome) with nothing catching it before this test.
+    import lift_report_autofill.app as app_module
+    expected = {
+        f'load_test_{load}_{col}'
+        for load in app_module.LOAD_TEST_LOADS
+        for col in app_module.LOAD_TEST_COLUMNS
+    }
+    assert {f['key'] for f in LOAD_TEST_TABLE_EXTRACT_FIELDS} == expected
+
+
+def test_counterweight_extract_fields_keys_match_app_gui_constants():
+    import lift_report_autofill.app as app_module
+    expected = {f'cwt_{name}' for name in ('weight1', 'count1', 'weight2', 'count2')}
+    assert {f['key'] for f in COUNTERWEIGHT_EXTRACT_FIELDS} == expected
+    # app.py doesn't have a standalone constant for these four names (they're
+    # inline in run_extraction()'s for-loop), so this also pins the literal
+    # tuple used there - if it's ever edited, this test must be updated too.

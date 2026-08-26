@@ -87,8 +87,9 @@ class App(tk.Tk):
         - the visual "needs review" flag every extracted field uses. Returns the
         StringVar; the caller adds it to whichever tracking dict is appropriate
         (self.entries, self.counterweight_entries, self.table_entries)."""
-        var = tk.StringVar(value=value)
-        entry = tk.Entry(parent, textvariable=var, width=width, bg='#ffe0e0' if not value else 'white')
+        text = '' if value is None else str(value)
+        var = tk.StringVar(value=text)
+        entry = tk.Entry(parent, textvariable=var, width=width, bg='#ffe0e0' if not text else 'white')
         entry.pack(side='left', **pack_kwargs)
         var.trace_add('write', lambda *_, e=entry, v=var: e.config(bg='white' if v.get() else '#ffe0e0'))
         return var
@@ -238,9 +239,10 @@ class App(tk.Tk):
         # crashing mid-generate with an uncaught ValueError after a
         # half-written file has already been created.
         try:
+            counterweight_raw = [self.counterweight_entries[key].get() for key in ('weight1', 'count1', 'weight2', 'count2')]
             weights_and_counts = [
-                self._parse_int(f"Section 9 Counterweight '{key}'", self.counterweight_entries[key].get())
-                for key in ('weight1', 'count1', 'weight2', 'count2')
+                self._parse_int(f"Section 9 Counterweight '{key}'", raw)
+                for key, raw in zip(('weight1', 'count1', 'weight2', 'count2'), counterweight_raw)
             ]
             table_values = {}
             up_currents, down_currents = [], []
@@ -309,10 +311,20 @@ class App(tk.Tk):
                     if n == 0:
                         not_written.append(field['key'])
 
-            if weights_and_counts[0] and weights_and_counts[1]:
+            # Only write the counterweight formula when all four values were actually
+            # supplied - _parse_int turns a blank entry into 0, so gating on the parsed
+            # ints (as an earlier version of this code did) could not tell "genuinely
+            # zero" apart from "left blank", and would silently overwrite the base
+            # report's real second weight/count pair with 0/0 whenever the vision model
+            # (or the user) left only weight2/count2 blank. Gating on the raw strings
+            # instead, and flagging a skip via not_written, means a partially-filled
+            # Counterweight section is never silently wrong - the user is told.
+            if all(counterweight_raw):
                 n = set_counterweight(doc, *weights_and_counts)
                 if n == 0:
                     not_written.append('counterweight')
+            else:
+                not_written.append('counterweight')
 
             load_test_table = find_section_table(doc, SEC10)
             chart_up_currents = list(up_currents)

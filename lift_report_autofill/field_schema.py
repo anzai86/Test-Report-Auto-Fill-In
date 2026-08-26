@@ -549,14 +549,14 @@ COUNTERWEIGHT_EXTRACT_FIELDS = [
      'type': 'number', 'unit': 'kg',
      'hint': 'Section 9 COUNTERWEIGHT has one handwritten line shaped like '
              '"W1 kg X C1 pcs + W2 kg X C2 pcs = Total kg". This is W1, the first weight.'},
-    {'key': 'cwt_count1', 'anchor': 'Counterweight formula, first piece count', 'type': 'number',
+    {'key': 'cwt_count1', 'anchor': 'Counterweight formula, first piece count', 'type': 'number', 'unit': 'pcs',
      'hint': 'Section 9 COUNTERWEIGHT has one handwritten line shaped like '
              '"W1 kg X C1 pcs + W2 kg X C2 pcs = Total kg". This is C1, the first piece count.'},
     {'key': 'cwt_weight2', 'anchor': 'Counterweight formula, second weight (kg)',
      'type': 'number', 'unit': 'kg',
      'hint': 'Section 9 COUNTERWEIGHT has one handwritten line shaped like '
              '"W1 kg X C1 pcs + W2 kg X C2 pcs = Total kg". This is W2, the second weight.'},
-    {'key': 'cwt_count2', 'anchor': 'Counterweight formula, second piece count', 'type': 'number',
+    {'key': 'cwt_count2', 'anchor': 'Counterweight formula, second piece count', 'type': 'number', 'unit': 'pcs',
      'hint': 'Section 9 COUNTERWEIGHT has one handwritten line shaped like '
              '"W1 kg X C1 pcs + W2 kg X C2 pcs = Total kg". This is C2, the second piece count.'},
 ]
