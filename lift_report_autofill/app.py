@@ -14,6 +14,7 @@ import docx
 from lift_report_autofill.field_schema import (
     HEADER_FIELDS, PREAMBLE_FIELDS, PAGE_1_FIELDS, PAGE_2_FIELDS, SEC10,
     LOAD_TEST_TABLE_ROWS, LOAD_TEST_TABLE_COLS,
+    COUNTERWEIGHT_EXTRACT_FIELDS, LOAD_TEST_TABLE_EXTRACT_FIELDS,
 )
 from lift_report_autofill.extractor import render_pages_to_images, extract_fields
 from lift_report_autofill.field_writer import (
@@ -137,19 +138,27 @@ class App(tk.Tk):
         for field in PAGE_1_FIELDS:
             self._add_field_row(field, page1_raw.get(field['key'], ''))
 
+        page2_raw, load_test_raw = {}, {}
         if len(self.page_images) >= 2:
-            page2_raw = self._extract_page(1, PAGE_2_FIELDS, "page 2 (sections 5-10)")
+            # Counterweight is bundled into the same page-2 call as everything else in
+            # PAGE_2_FIELDS (small, 4-field addition, low risk). The Load Test table gets
+            # its own dedicated call below instead - a 20-cell grid is a known weak spot
+            # for the local vision model (row/column misalignment), and bundling it into
+            # the ~30-field page-2 prompt would add noise on exactly the field type least
+            # able to tolerate it (see spec's "Extraction call flow" section).
+            page2_raw = self._extract_page(
+                1, PAGE_2_FIELDS + COUNTERWEIGHT_EXTRACT_FIELDS, "page 2 (sections 5-10)")
             for field in PAGE_2_FIELDS:
                 self._add_field_row(field, page2_raw.get(field['key'], ''))
+            load_test_raw = self._extract_page(1, LOAD_TEST_TABLE_EXTRACT_FIELDS, "load test table (section 8)")
 
         tk.Label(self.form, text="Section 9 - Counterweight", font=('', 10, 'bold')).pack(anchor='w', pady=(10, 0))
         cw_row = tk.Frame(self.form)
         cw_row.pack(fill='x', pady=2)
         for name in ('weight1', 'count1', 'weight2', 'count2'):
             tk.Label(cw_row, text=name, width=8).pack(side='left')
-            var = tk.StringVar()
-            tk.Entry(cw_row, textvariable=var, width=8).pack(side='left', padx=(0, 8))
-            self.counterweight_entries[name] = var
+            self.counterweight_entries[name] = self._make_entry(
+                cw_row, page2_raw.get(f'cwt_{name}', ''), width=8, padx=(0, 8))
 
         tk.Label(self.form, text="Section 10 - Load Test table", font=('', 10, 'bold')).pack(anchor='w', pady=(10, 0))
         header_row = tk.Frame(self.form)
@@ -162,9 +171,8 @@ class App(tk.Tk):
             row.pack(fill='x')
             tk.Label(row, text=f"{load}%", width=8).pack(side='left')
             for col in LOAD_TEST_COLUMNS:
-                var = tk.StringVar()
-                tk.Entry(row, textvariable=var, width=14).pack(side='left')
-                self.table_entries[(load, col)] = var
+                self.table_entries[(load, col)] = self._make_entry(
+                    row, load_test_raw.get(f'load_test_{load}_{col}', ''), width=14)
 
         if self.page_images:
             preview = self.page_images[0].copy()
