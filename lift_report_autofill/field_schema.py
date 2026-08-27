@@ -230,9 +230,16 @@ SECTION_3_GOVERNOR = [
     # Printed choices are "Yes / No / NA" (unlike the plain Yes/No fields elsewhere in this
     # section) - as a plain 'text' field, the extraction prompt never told the vision model this
     # was a circle-one-of-three-options field, so it had no reason to notice "NA" was circled and
-    # defaulted to guessing "Yes" instead.
+    # defaulted to guessing "Yes" instead. Fixed by making this a 'choice' field - but even after
+    # that fix, manual QA against a real source page (clearly circled "NA", not a legibility issue)
+    # still saw the model default to "Yes". The hint below is a second attempt: explicit
+    # instruction not to default to the first-listed option, since "Yes" being both the printed
+    # first choice and this field's fallback-when-unsure guess are easy to conflate.
     {'key': 'pawl_devices', 'anchor': 'Pawl Devices Operation (Goods Lift)', 'section': SEC3, 'type': 'choice',
-     'choices': ['Yes', 'No', 'NA']},
+     'choices': ['Yes', 'No', 'NA'],
+     'hint': 'Look carefully for a hand-drawn circle around exactly one of "Yes", "No", or "NA" - '
+             'do not default to "Yes" just because it is listed first. "NA" is the shortest option '
+             'and is easy to miss; check it as carefully as the other two.'},
     {'key': 'ucmp_operation', 'anchor': 'Activation of UCMP Operation', 'section': SEC3, 'type': 'yesno'},
     {'key': 'acop', 'anchor': 'Ascending Car Overspeed Protection', 'section': SEC3, 'type': 'yesno'},
     {'key': 'door_bypass_device', 'anchor': 'Landing and car door bypass device', 'section': SEC3, 'type': 'yesno'},
