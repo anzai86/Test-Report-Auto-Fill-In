@@ -295,6 +295,102 @@ def set_field_value_all_pages(document, anchor, new_value, sep=DEFAULT_SEP):
     return changed
 
 
+def _bold_run_groups(paragraph):
+    """Group a paragraph's run indices into contiguous bold runs, in order -
+    e.g. for runs [bold, bold, nonbold, bold] this returns [[0, 1], [3]]."""
+    groups = []
+    current = []
+    for i, r in enumerate(paragraph.runs):
+        if r.font.bold:
+            current.append(i)
+        elif current:
+            groups.append(current)
+            current = []
+    if current:
+        groups.append(current)
+    return groups
+
+
+def _add_formatted_run(paragraph, template_run, text):
+    """Append a new run with `text` to `paragraph`, copying `template_run`'s
+    formatting (bold/italic/underline/font name/size/color). paragraph.add_run()
+    alone falls back to the paragraph's default style, which may not match an
+    existing run's explicit formatting."""
+    new_run = paragraph.add_run(text)
+    new_run.bold = template_run.font.bold
+    new_run.italic = template_run.font.italic
+    new_run.underline = template_run.font.underline
+    new_run.font.name = template_run.font.name
+    new_run.font.size = template_run.font.size
+    if template_run.font.color.type is not None:
+        new_run.font.color.rgb = template_run.font.color.rgb
+    return new_run
+
+
+def _expand_single_term_counterweight(paragraph, groups):
+    """A real base document (from a job whose counterweight used a single
+    block size) can have a Counterweight paragraph shaped like
+    "20 kg X 90 pcs = 1800 kg" - 3 bold groups (weight, count, total) - rather
+    than the two-block-size shape set_counterweight normally expects (5 bold
+    groups: weight1, count1, weight2, count2, total). If `groups` is such a
+    3-group paragraph, this rewrites it in place to the 5-group shape (e.g.
+    "20 kg X 90 pcs + 20 kg X 90 pcs = 1800 kg", with the duplicated values
+    as placeholders) so the normal 5-group value substitution below can run
+    against it unchanged. Returns True if expanded, False if the paragraph
+    doesn't look safely expandable (left untouched either way - the caller's
+    existing "unsupported shape" fallback handles False, same as any other
+    unrecognized group count).
+
+    The paragraph's own existing non-bold text is reused rather than
+    hardcoding literal separator strings, so this isn't sensitive to exact
+    spacing/capitalization: the text between the weight and count groups
+    (e.g. "kg X ") is reused for both block-size pairs, and the text between
+    count and total (e.g. "pcs = ") is reused as the final separator, with a
+    copy of it (its single "=" swapped for "+") used as the new count1 ->
+    weight2 separator. If that text doesn't contain exactly one "=" to swap,
+    the shape isn't safely recognizable and expansion is aborted rather than
+    guessed at.
+
+    Formatting for every new run is cloned from one existing bold run and one
+    existing non-bold run (via _add_formatted_run) - full paragraph rebuild
+    (clear all runs, re-add in the new order) rather than surgical XML
+    insertion, since this paragraph's formatting is simple (bold vs.
+    non-bold, one consistent font) and a rebuild avoids the fragile
+    position-math/lxml insertion bookkeeping surgical insertion would need.
+    """
+    runs = paragraph.runs
+    weight_group, count_group, total_group = groups
+    sep1 = ''.join(runs[i].text for i in range(weight_group[-1] + 1, count_group[0]))
+    sep2 = ''.join(runs[i].text for i in range(count_group[-1] + 1, total_group[0]))
+    trailing = ''.join(r.text for r in runs[total_group[-1] + 1:])
+    if sep2.count('=') != 1:
+        return False
+    sep2_plus = sep2.replace('=', '+', 1)
+
+    weight_text = ''.join(runs[i].text for i in weight_group)
+    count_text = ''.join(runs[i].text for i in count_group)
+    total_text = ''.join(runs[i].text for i in total_group)
+
+    bold_template = runs[weight_group[0]]
+    nonbold_template = runs[weight_group[-1] + 1]
+
+    for r in list(paragraph.runs):
+        r.element.getparent().remove(r.element)
+
+    _add_formatted_run(paragraph, bold_template, weight_text)
+    _add_formatted_run(paragraph, nonbold_template, sep1)
+    _add_formatted_run(paragraph, bold_template, count_text)
+    _add_formatted_run(paragraph, nonbold_template, sep2_plus)
+    _add_formatted_run(paragraph, bold_template, weight_text)
+    _add_formatted_run(paragraph, nonbold_template, sep1)
+    _add_formatted_run(paragraph, bold_template, count_text)
+    _add_formatted_run(paragraph, nonbold_template, sep2)
+    _add_formatted_run(paragraph, bold_template, total_text)
+    if trailing:
+        _add_formatted_run(paragraph, nonbold_template, trailing)
+    return True
+
+
 def set_counterweight(document, weight1, count1, weight2, count2):
     """Fill Section 9's counterweight formula paragraph
     ('30 kg X 43 pcs + 10 kg X 1 pcs = 1300 kg') and compute its total. This
@@ -334,16 +430,16 @@ def set_counterweight(document, weight1, count1, weight2, count2):
             continue
         if 'kg X' not in obj.text or '=' not in obj.text:
             continue
-        bold_run_groups = []
-        current = []
-        for i, r in enumerate(obj.runs):
-            if r.font.bold:
-                current.append(i)
-            elif current:
-                bold_run_groups.append(current)
-                current = []
-        if current:
-            bold_run_groups.append(current)
+        bold_run_groups = _bold_run_groups(obj)
+        if len(bold_run_groups) == 3:
+            # Single block-size document (see _expand_single_term_counterweight) -
+            # expand to the two-block-size shape before the normal substitution
+            # below, since this call always means both block sizes are wanted
+            # (set_counterweight is only ever called once all four values are
+            # supplied - see app.py's generate()).
+            if not _expand_single_term_counterweight(obj, bold_run_groups):
+                continue
+            bold_run_groups = _bold_run_groups(obj)
         if len(bold_run_groups) != 5:
             continue
         values = [str(weight1), str(count1), str(weight2), str(count2), str(total)]

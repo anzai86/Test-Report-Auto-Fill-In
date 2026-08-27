@@ -143,3 +143,65 @@ def test_set_counterweight_handles_decimal_weights_without_float_noise():
     assert '8.9' in para_text
     assert '1754.7' in para_text  # 48*36 + 8.9*3 = 1754.7, not 1754.700000000000003
     assert '000000' not in para_text
+
+
+def _make_single_term_counterweight_doc():
+    """A minimal synthetic document (not the shared fixture, which has the
+    two-block-size shape) whose Section 9 paragraph has the single
+    block-size shape found in a real base document: 3 bold groups (weight,
+    count, total), e.g. "20 kg X 90 pcs = 1800 kg" - no "+ W2 kg X C2 pcs"
+    clause at all."""
+    doc = docx.Document()
+    table = doc.add_table(rows=1, cols=1)
+    table.rows[0].cells[0].text = '9.\tCOUNTERWEIGHT'
+    p = doc.add_paragraph()
+    for text, bold in [('20', True), (' ', True), ('kg X ', None), ('90', True), (' ', True),
+                        ('pcs = ', None), ('1800', True), (' ', True), ('kg', None)]:
+        r = p.add_run(text)
+        r.bold = bold
+    return doc
+
+
+def test_set_counterweight_expands_single_term_paragraph_to_two_terms():
+    # Real base documents from a job whose counterweight used a single block
+    # size have this shape instead of the fixture's two-block-size shape -
+    # set_counterweight must expand it (see _expand_single_term_counterweight)
+    # rather than silently leaving it at its stale single-term value forever.
+    doc = _make_single_term_counterweight_doc()
+    n = set_counterweight(doc, weight1=48, count1=36, weight2=8.9, count2=3)
+    assert n == 1
+    para_text = [p.text for p in doc.paragraphs if 'kg X' in p.text and '=' in p.text][0]
+    assert para_text == '48 kg X 36 pcs + 8.9 kg X 3 pcs = 1754.7 kg'
+
+
+def test_set_counterweight_single_term_expansion_preserves_bold_formatting():
+    # The expansion rebuilds every run from scratch (paragraph.add_run()
+    # falls back to default styling) - confirm the new runs actually copied
+    # the bold/non-bold pattern from the original paragraph rather than
+    # losing it, since a non-bold "value" or a bold "kg X" would silently
+    # break the "bold = answer" convention the whole writer module depends on.
+    doc = _make_single_term_counterweight_doc()
+    set_counterweight(doc, weight1=48, count1=36, weight2=8.9, count2=3)
+    para = [p for p in doc.paragraphs if 'kg X' in p.text and '=' in p.text][0]
+    bold_flags = [bool(r.font.bold) for r in para.runs]
+    # 5 values (bold) separated by 4 non-bold label runs, plus a final
+    # non-bold trailing run for the " kg" text after the total.
+    assert bold_flags == [True, False, True, False, True, False, True, False, True, False]
+
+
+def test_set_counterweight_does_not_expand_paragraph_with_unexpected_separator():
+    # If the text between count and total doesn't contain exactly one '=' to
+    # swap for '+', the shape isn't safely recognizable - expansion must
+    # abort rather than guess, leaving the paragraph unmatched (n == 0), same
+    # as any other unsupported bold-group count.
+    doc = docx.Document()
+    table = doc.add_table(rows=1, cols=1)
+    table.rows[0].cells[0].text = '9.\tCOUNTERWEIGHT'
+    p = doc.add_paragraph()
+    for text, bold in [('20', True), (' ', True), ('kg X ', None), ('90', True), (' ', True),
+                        ('pcs total ', None), ('1800', True), (' ', True), ('kg', None)]:
+        r = p.add_run(text)
+        r.bold = bold
+    n = set_counterweight(doc, weight1=48, count1=36, weight2=8.9, count2=3)
+    assert n == 0
+    assert p.text == '20 kg X 90 pcs total 1800 kg'  # left untouched
