@@ -316,16 +316,28 @@ class App(tk.Tk):
                     if n == 0:
                         not_written.append(field['key'])
 
-            # Only write the counterweight formula when all four values were actually
-            # supplied - _parse_int turns a blank entry into 0, so gating on the parsed
-            # ints (as an earlier version of this code did) could not tell "genuinely
-            # zero" apart from "left blank", and would silently overwrite the base
-            # report's real second weight/count pair with 0/0 whenever the vision model
-            # (or the user) left only weight2/count2 blank. Gating on the raw strings
-            # instead, and flagging a skip via not_written, means a partially-filled
-            # Counterweight section is never silently wrong - the user is told.
-            if all(counterweight_raw):
-                n = set_counterweight(doc, *weights_and_counts)
+            # weight1/count1 are required; weight2/count2 are optional - a real
+            # source PDF commonly has only one counterweight block size filled
+            # in, with the second weight/count genuinely left blank on the
+            # page (see set_counterweight's single-term mode). _parse_int/
+            # _parse_float turn a blank entry into 0, so gating on the parsed
+            # values (as an earlier version of this code did) could not tell
+            # "genuinely zero" apart from "left blank" - gate on the raw
+            # strings instead. Exactly one of weight2/count2 filled is
+            # ambiguous (ambiguous fields it can't safely fill are left blank
+            # rather than guessed - never a plausible wrong reading) and is
+            # skipped, flagged via not_written, same as the "nothing at all"
+            # case, so a partially-filled Counterweight section is never
+            # silently wrong.
+            weight1_raw, count1_raw, weight2_raw, count2_raw = counterweight_raw
+            has_term2 = bool(weight2_raw) and bool(count2_raw)
+            no_term2 = not weight2_raw and not count2_raw
+            if weight1_raw and count1_raw and (has_term2 or no_term2):
+                weight1, count1, weight2, count2 = weights_and_counts
+                if has_term2:
+                    n = set_counterweight(doc, weight1, count1, weight2, count2)
+                else:
+                    n = set_counterweight(doc, weight1, count1)
                 if n == 0:
                     not_written.append('counterweight')
             else:

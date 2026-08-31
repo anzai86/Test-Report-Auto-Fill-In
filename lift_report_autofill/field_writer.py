@@ -391,13 +391,89 @@ def _expand_single_term_counterweight(paragraph, groups):
     return True
 
 
-def set_counterweight(document, weight1, count1, weight2, count2):
+def _contract_two_term_counterweight(paragraph, groups):
+    """The mirror of _expand_single_term_counterweight: a real source PDF
+    commonly has only one counterweight block size filled in (e.g.
+    "20 kg X 83 pcs + ___ kg X ___ pcs = 1660 kg", second weight/count left
+    blank), while the base .docx being filled has the two-block-size shape
+    (5 bold groups: weight1, count1, weight2, count2, total). This rewrites
+    such a paragraph in place to the single-term 3-group shape (weight1,
+    count1, total) by dropping the weight2/count2 groups and the "+ ..."
+    clause between count1 and weight2, so the normal single-term
+    substitution can run against it unchanged.
+
+    Unlike the expand direction, no separator format needs to be inferred or
+    swapped ('+' -> '=') - the existing separator between count2 and total
+    (e.g. "pcs = ") already reads correctly as the new count1 -> total
+    separator, so this always succeeds."""
+    runs = paragraph.runs
+    weight1_group, count1_group, _weight2_group, count2_group, total_group = groups
+    sep1 = ''.join(runs[i].text for i in range(weight1_group[-1] + 1, count1_group[0]))
+    sep_final = ''.join(runs[i].text for i in range(count2_group[-1] + 1, total_group[0]))
+    trailing = ''.join(r.text for r in runs[total_group[-1] + 1:])
+
+    weight1_text = ''.join(runs[i].text for i in weight1_group)
+    count1_text = ''.join(runs[i].text for i in count1_group)
+    total_text = ''.join(runs[i].text for i in total_group)
+
+    bold_template = runs[weight1_group[0]]
+    nonbold_template = runs[weight1_group[-1] + 1]
+
+    for r in list(paragraph.runs):
+        r.element.getparent().remove(r.element)
+
+    _add_formatted_run(paragraph, bold_template, weight1_text)
+    _add_formatted_run(paragraph, nonbold_template, sep1)
+    _add_formatted_run(paragraph, bold_template, count1_text)
+    _add_formatted_run(paragraph, nonbold_template, sep_final)
+    _add_formatted_run(paragraph, bold_template, total_text)
+    if trailing:
+        _add_formatted_run(paragraph, nonbold_template, trailing)
+    return True
+
+
+def _fill_bold_groups(paragraph, bold_run_groups, values):
+    for group, value in zip(bold_run_groups, values):
+        if len(group) == 1:
+            # Preserve any trailing whitespace baked into this single run's
+            # original text (e.g. the fixture's count2 group, '1 ') rather
+            # than letting a bare digit swallow it and glue the value to the
+            # following label word (e.g. "2pcs").
+            orig = paragraph.runs[group[0]].text
+            trailing_ws = orig[len(orig.rstrip()):]
+            value = value + trailing_ws
+        _apply_span(paragraph, group, value)
+
+
+def _format_number(value):
+    """Render a counterweight weight/total for display, stripping a spurious
+    trailing '.0' from an integer-valued float. app.py always parses
+    weight1/weight2 as float (since they're commonly decimals like 8.9 kg),
+    even when the handwritten value is a whole number like "20" -
+    float("20") == 20.0, and total (computed from weight1/weight2) inherits
+    that float-ness too. A naive str() would then render "20.0 kg" /
+    "1660.0 kg", which doesn't match what's actually written on the source
+    page ("20 kg" / "1660 kg"). A genuine decimal (8.9) is shown as-is."""
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
+    return str(value)
+
+
+def set_counterweight(document, weight1, count1, weight2=None, count2=None):
     """Fill Section 9's counterweight formula paragraph
     ('30 kg X 43 pcs + 10 kg X 1 pcs = 1300 kg') and compute its total. This
     paragraph carries no label text at all - every value is its own bold run
     (or short run of bold runs) with no preceding anchor word - so the
     label-anchored set_field_value mechanism cannot address it; this is a
     dedicated function instead.
+
+    weight2/count2 are optional: a real source PDF commonly has only one
+    counterweight block size filled in, with the second weight/count left
+    blank on the page. Passing both as None (the default) writes the
+    single-term shape ('20 kg X 83 pcs = 1660 kg') instead, contracting a
+    two-block-size base paragraph to match if needed (see
+    _contract_two_term_counterweight). Passing only one of weight2/count2 is
+    not supported - the caller must resolve that ambiguity itself.
 
     Verified against the real fixture (tests/fixtures/T890 L1.docx, Section
     9): the paragraph's 17 runs do form exactly 5 contiguous bold run-groups
@@ -417,12 +493,13 @@ def set_counterweight(document, weight1, count1, weight2, count2):
     single-run group's original trailing whitespace is preserved by
     appending it to the new value before calling _apply_span.
     """
+    single_term = weight2 is None and count2 is None
     # weight1/weight2 are commonly decimals in real reports (e.g. 8.9 kg blocks
     # alongside 48 kg ones), so this arithmetic can accumulate float noise
     # (5.9 * 3 == 17.700000000000003) - round to 2 decimal places before display.
-    # round() on an all-int input returns an int (e.g. round(1300, 2) == 1300),
-    # so this doesn't change str() output for the common whole-number case.
-    total = round(weight1 * count1 + weight2 * count2, 2)
+    # _format_number (used below wherever this total is rendered) strips the
+    # trailing '.0' that round() leaves on an integer-valued float result.
+    total = round(weight1 * count1 + (0 if single_term else weight2 * count2), 2)
     sections = build_section_map(document)
     target = sections['9.\tCOUNTERWEIGHT']
     for obj in target:
@@ -431,27 +508,28 @@ def set_counterweight(document, weight1, count1, weight2, count2):
         if 'kg X' not in obj.text or '=' not in obj.text:
             continue
         bold_run_groups = _bold_run_groups(obj)
+        if single_term:
+            if len(bold_run_groups) == 5:
+                if not _contract_two_term_counterweight(obj, bold_run_groups):
+                    continue
+                bold_run_groups = _bold_run_groups(obj)
+            if len(bold_run_groups) != 3:
+                continue
+            _fill_bold_groups(obj, bold_run_groups,
+                               [_format_number(weight1), str(count1), _format_number(total)])
+            return 1
         if len(bold_run_groups) == 3:
             # Single block-size document (see _expand_single_term_counterweight) -
             # expand to the two-block-size shape before the normal substitution
-            # below, since this call always means both block sizes are wanted
-            # (set_counterweight is only ever called once all four values are
-            # supplied - see app.py's generate()).
+            # below, since this branch always means both block sizes are wanted.
             if not _expand_single_term_counterweight(obj, bold_run_groups):
                 continue
             bold_run_groups = _bold_run_groups(obj)
         if len(bold_run_groups) != 5:
             continue
-        values = [str(weight1), str(count1), str(weight2), str(count2), str(total)]
-        for group, value in zip(bold_run_groups, values):
-            if len(group) == 1:
-                # Preserve any trailing whitespace baked into this single
-                # run's original text (see count2 case in the docstring)
-                # rather than letting a bare digit swallow it.
-                orig = obj.runs[group[0]].text
-                trailing_ws = orig[len(orig.rstrip()):]
-                value = value + trailing_ws
-            _apply_span(obj, group, value)
+        _fill_bold_groups(obj, bold_run_groups,
+                           [_format_number(weight1), str(count1), _format_number(weight2), str(count2),
+                            _format_number(total)])
         return 1
     return 0
 

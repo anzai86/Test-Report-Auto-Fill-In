@@ -189,6 +189,40 @@ def test_set_counterweight_single_term_expansion_preserves_bold_formatting():
     assert bold_flags == [True, False, True, False, True, False, True, False, True, False]
 
 
+def test_set_counterweight_single_term_contracts_two_term_paragraph():
+    # Real source PDFs commonly have only one counterweight block size filled
+    # in ("20 kg X 83 pcs + ___ kg X ___ pcs = 1660 kg", second term blank) -
+    # when weight2/count2 are omitted (None), set_counterweight must contract
+    # the fixture's two-block-size paragraph down to the single-term shape
+    # instead of refusing to write anything.
+    doc = load()
+    n = set_counterweight(doc, weight1=20, count1=83)
+    assert n == 1
+    para_text = [p.text for p in doc.paragraphs if 'kg X' in p.text and '=' in p.text][0]
+    assert para_text == '20 kg X 83 pcs = 1660 kg'
+
+
+def test_set_counterweight_single_term_fills_already_single_term_paragraph():
+    doc = _make_single_term_counterweight_doc()
+    n = set_counterweight(doc, weight1=20, count1=83)
+    assert n == 1
+    para_text = [p.text for p in doc.paragraphs if 'kg X' in p.text and '=' in p.text][0]
+    assert para_text == '20 kg X 83 pcs = 1660 kg'
+
+
+def test_set_counterweight_whole_number_float_weight_has_no_trailing_zero():
+    # app.py always parses weight1/weight2 as float (via _parse_float, since
+    # they're commonly decimals like 8.9 kg) even when the handwritten value
+    # is a whole number like "20" - float("20") == 20.0, and a naive str()
+    # would render "20.0 kg" / "1660.0 kg" in the output docx, which doesn't
+    # match what's actually written on the source page ("20 kg" / "1660 kg").
+    doc = load()
+    n = set_counterweight(doc, weight1=20.0, count1=83)
+    assert n == 1
+    para_text = [p.text for p in doc.paragraphs if 'kg X' in p.text and '=' in p.text][0]
+    assert para_text == '20 kg X 83 pcs = 1660 kg'
+
+
 def test_set_counterweight_does_not_expand_paragraph_with_unexpected_separator():
     # If the text between count and total doesn't contain exactly one '=' to
     # swap for '+', the shape isn't safely recognizable - expansion must
